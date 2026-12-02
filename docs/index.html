@@ -110,6 +110,42 @@
     .chart-wrap { position: relative; height: 280px; margin-top: 12px; }
     .hint { color: var(--muted); font-size: 13px; text-align: center; padding: 6px 0 2px; min-height: 1.4em; }
 
+    .ai-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .badge {
+      font-size: 12px; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+      background: color-mix(in srgb, var(--pres) 15%, transparent); color: var(--pres); font-weight: 600;
+    }
+    .badge.rule { background: color-mix(in srgb, var(--lux) 18%, transparent); color: var(--lux); }
+    .advice { margin-top: 12px; font-size: 16px; line-height: 1.75; white-space: pre-wrap; min-height: 3.5em; }
+    .advice.loading, .answer.loading { color: var(--muted); }
+    .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+    .link-btn { background: none; border: 0; color: var(--humi); font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
+    .link-btn:disabled { color: var(--muted); cursor: default; }
+    .divider { border: 0; border-top: 1px solid var(--line); margin: 16px 0 14px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 14px;
+      padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--humi); }
+    .ask-row { display: flex; gap: 8px; margin-top: 10px; }
+    .ask-row input {
+      flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    }
+    .ask-row button {
+      font: inherit; font-size: 15px; font-weight: 600; padding: 10px 16px; border-radius: 10px; border: 0;
+      background: var(--humi); color: #fff; cursor: pointer; white-space: nowrap;
+    }
+    .ask-row button:disabled { opacity: .5; cursor: default; }
+    .answer {
+      display: none; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg);
+      line-height: 1.75; white-space: pre-wrap;
+    }
+    .answer.show { display: block; }
+    .answer .q { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+    .answer.error { color: var(--warn); }
+
     footer { margin-top: 28px; color: var(--muted); font-size: 13px; line-height: 1.7; }
     footer code { font-size: 12px; }
   </style>
@@ -147,6 +183,32 @@
       <div class="value"><span id="lux">--</span><span class="unit">lx</span></div>
       <div class="note" id="note-lux"></div>
     </div>
+  </section>
+
+  <section class="panel" id="aiPanel">
+    <div class="ai-head">
+      <h2>🤖 AI 環境建議</h2>
+      <span class="badge" id="aiBadge" hidden>Gemini</span>
+    </div>
+    <div class="advice loading" id="advice">AI 正在分析目前的環境…</div>
+    <div class="meta">
+      <span id="adviceTime"></span>
+      <button class="link-btn" id="adviceRefresh">重新分析</button>
+    </div>
+
+    <hr class="divider">
+
+    <div class="chips" id="chips">
+      <button class="chip">現在適合曬衣服嗎？</button>
+      <button class="chip">需要開除濕機嗎？</button>
+      <button class="chip">適合開窗通風嗎？</button>
+      <button class="chip">今晚睡覺要注意什麼？</button>
+    </div>
+    <form class="ask-row" id="askForm">
+      <input id="askInput" maxlength="200" placeholder="問 AI 關於室內環境的問題…" autocomplete="off">
+      <button type="submit" id="askBtn">詢問</button>
+    </form>
+    <div class="answer" id="answer"></div>
   </section>
 
   <section class="panel">
@@ -191,6 +253,7 @@
     humi: { min: 40, max: 60 },
   };
   const OFFLINE_AFTER_MS = 3 * 60 * 1000;   // 超過 3 分鐘沒有新資料，就當作裝置離線
+  const AI_URL = "https://weather-ai.lg920731.workers.dev";   // Cloudflare Worker（金鑰藏在那裡）
 
   // ===== 畫面更新 =====
   let latest = null;
@@ -510,6 +573,83 @@
 
   showRange(24);
   setInterval(() => { delete cache[168]; }, 30 * 60 * 1000);  // 7 天的資料每 30 分鐘重抓一次
+
+  // ===== AI 環境建議 =====
+  async function loadAdvice() {
+    const box = $("advice");
+    const btn = $("adviceRefresh");
+    btn.disabled = true;
+    box.classList.add("loading");
+    if (!box.dataset.loaded) box.textContent = "AI 正在分析目前的環境…";
+    try {
+      const res = await fetch(AI_URL + "/advice");
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "HTTP " + res.status);
+      box.textContent = d.advice;
+      box.dataset.loaded = "1";
+      const badge = $("aiBadge");
+      badge.hidden = false;
+      badge.classList.toggle("rule", d.source === "rule");
+      badge.textContent = d.source === "rule" ? "規則判斷（AI 忙線）" : "Gemini AI";
+      const when = new Date(d.generatedAt).toLocaleTimeString("zh-TW", { hour12: false, hour: "2-digit", minute: "2-digit" });
+      $("adviceTime").textContent = `分析時間 ${when}${d.cached ? "（10 分鐘內的結果）" : ""}`;
+    } catch (err) {
+      if (!box.dataset.loaded) box.textContent = "暫時無法取得 AI 建議：" + err.message;
+    } finally {
+      box.classList.remove("loading");
+      btn.disabled = false;
+    }
+  }
+
+  // ===== AI 問答 =====
+  let asking = false;
+  async function ask(question) {
+    question = question.trim();
+    if (!question || asking) return;
+    asking = true;
+    $("askBtn").disabled = true;
+    const box = $("answer");
+    box.className = "answer show loading";
+    box.innerHTML = "";
+    const q = document.createElement("div");
+    q.className = "q";
+    q.textContent = "你問：" + question;
+    const a = document.createElement("div");
+    a.textContent = "AI 思考中…";
+    box.append(q, a);
+    try {
+      const res = await fetch(AI_URL + "/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "HTTP " + res.status);
+      a.textContent = d.answer;
+      box.classList.remove("loading");
+    } catch (err) {
+      a.textContent = "抱歉，" + err.message;
+      box.classList.remove("loading");
+      box.classList.add("error");
+    } finally {
+      setTimeout(() => { asking = false; $("askBtn").disabled = false; }, 3000);   // 3 秒內不能連續問，保護免費額度
+    }
+  }
+
+  $("askForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    ask($("askInput").value);
+  });
+  $("chips").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    $("askInput").value = chip.textContent;
+    ask(chip.textContent);
+  });
+  $("adviceRefresh").addEventListener("click", loadAdvice);
+
+  loadAdvice();
+  setInterval(loadAdvice, 10 * 60 * 1000);   // 每 10 分鐘自動更新建議
 </script>
 </body>
 </html>
