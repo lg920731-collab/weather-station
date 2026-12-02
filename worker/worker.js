@@ -3,10 +3,15 @@
 //
 //  GET  /advice      → 依照最新感測數據，產生一段環境建議（快取 10 分鐘）
 //  POST /ask         → 使用者提問，例如「現在適合曬衣服嗎？」
+//  每 5 分鐘（Cron）  → 檢查數據，超標、恢復、裝置離線時推播到 Telegram
 //
 //  需要在 Cloudflare 設定：
 //    GEMINI_API_KEY  （Secret，Gemini 金鑰，不會出現在網頁上）
 //    GEMINI_MODEL    （選填，文字變數；沒設定就用預設）
+//    TELEGRAM_BOT_TOKEN（Secret，BotFather 給的 token）
+//    TELEGRAM_CHAT_ID  （Secret，你自己的 chat id）
+//    ALERT_KV          （KV 綁定，記住上一次的警報狀態，避免一直重複通知）
+//    Cron Trigger：*/5 * * * *
 //
 //  AI 忙線（503）時會自動重試、換備用模型；全部失敗就改用規則判斷，
 //  網站不會因為 AI 暫時不能用而整個壞掉。
@@ -27,6 +32,9 @@ const ALLOWED_ORIGINS = [
 ];
 
 const LIMITS = { temp: [20, 30], humi: [40, 60] };   // 要和網站、ESP8266 一致
+const SITE_URL = "https://lg920731-collab.github.io/weather-station/";
+const OFFLINE_AFTER_MIN = 10;                         // 超過 10 分鐘沒新資料 → 裝置離線
+const HYSTERESIS = { temp: 0.5, humi: 3 };            // 回到範圍內多一點才算恢復，避免在門檻附近一直跳通知
 
 const SYSTEM_PROMPT = `你是「智慧家居環境監測站」的 AI 助理，裝置放在台灣的室內。
 你會拿到即時感測數據（溫度、濕度、氣壓、光照）和過去 24 小時的統計。
@@ -39,6 +47,11 @@ const SYSTEM_PROMPT = `你是「智慧家居環境監測站」的 AI 助理，�
 - 感測器是 DHT11，溫度誤差約 ±2°C、濕度約 ±5%，必要時可提醒是估計值`;
 
 export default {
+  // 每 5 分鐘由 Cloudflare 自動執行
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(checkAlerts(env));
+  },
+
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     const cors = corsHeaders(origin);
@@ -219,6 +232,10 @@ async function callGemini(env, model, prompt) {
 // AI 不能用時，用簡單規則產生建議（展示時的保險）
 function ruleBasedAdvice(d) {
   if (!d) return "目前讀不到感測數據，請確認裝置是否在線上。";
+  return "（AI 暫時忙線，以下為系統依規則產生的建議）" + adviceTips(d).join("");
+}
+
+function adviceTips(d) {
   const tips = [];
   const { temp, humi, lux } = d;
   if (typeof humi === "number") {
@@ -235,10 +252,96 @@ function ruleBasedAdvice(d) {
     if (h >= 7 && h < 22) tips.push(`光照只有 ${lux} lx，看書或工作時建議開燈。`);
   }
   if (!tips.length) tips.push("目前溫濕度都在舒適範圍內，環境狀況良好。");
-  return "（AI 暫時忙線，以下為系統依規則產生的建議）" + tips.join("");
+  return tips;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Telegram 警報 ----------
+async function checkAlerts(env) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
+
+  const res = await fetch(`${DB_URL}/latest.json`);
+  const d = res.ok ? await res.json() : null;
+  const prev = (await loadState(env)) || { temp: "ok", humi: "ok", offline: false };
+  const next = { ...prev };
+  const messages = [];
+
+  // 1) 裝置離線／恢復上線
+  const ageMin = d && typeof d.t === "number" ? (Date.now() - d.t) / 60000 : Infinity;
+  next.offline = ageMin > OFFLINE_AFTER_MIN;
+  if (next.offline && !prev.offline) {
+    messages.push(`📴 裝置離線\n已經 ${isFinite(ageMin) ? Math.round(ageMin) + " 分鐘" : "很久"}沒有收到資料，請檢查電源或 Wi-Fi。`);
+  } else if (!next.offline && prev.offline) {
+    messages.push("📶 裝置恢復上線，資料重新開始上傳。");
+  }
+
+  // 2) 溫濕度超標／恢復（離線時不判斷，避免用舊資料亂發）
+  if (!next.offline && d) {
+    for (const key of ["temp", "humi"]) {
+      if (typeof d[key] !== "number") continue;
+      const lv = level(d[key], LIMITS[key], prev[key], HYSTERESIS[key]);
+      next[key] = lv;
+      if (lv === prev[key]) continue;
+      const name = key === "temp" ? "溫度" : "濕度";
+      const unit = key === "temp" ? "°C" : "%";
+      const v = key === "temp" ? d[key].toFixed(1) : Math.round(d[key]);
+      if (lv === "high") messages.push(`⚠️ ${name}偏高：${v}${unit}（上限 ${LIMITS[key][1]}${unit}）`);
+      else if (lv === "low") messages.push(`⚠️ ${name}偏低：${v}${unit}（下限 ${LIMITS[key][0]}${unit}）`);
+      else messages.push(`✅ ${name}恢復正常：${v}${unit}`);
+    }
+  }
+
+  if (messages.length) {
+    const tips = d && !next.offline ? adviceTips(d) : [];
+    const now = new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
+    const lines = [
+      "🌤️ 環境監測站",
+      ...messages,
+      "",
+      d ? `${next.offline ? "最後一筆：" : ""}🌡 ${fmt(d.temp, 1)}°C　💧 ${fmt(d.humi, 0)}%　☀️ ${fmt(d.lux, 0)} lx` : "",
+      ...(tips.length && (next.temp !== "ok" || next.humi !== "ok") ? ["💡 " + tips[0]] : []),
+      `🕒 ${now}`,
+      SITE_URL,
+    ].filter((x) => x !== "");
+    await sendTelegram(env, lines.join("\n"));
+  }
+
+  if (JSON.stringify(next) !== JSON.stringify(prev)) await saveState(env, next);
+}
+
+// 判斷 ok / high / low（加上遲滯：已經在警報中，要回到範圍內一點點才算恢復）
+function level(v, [min, max], prev, h) {
+  if (prev === "high" && v > max - h) return "high";
+  if (prev === "low" && v < min + h) return "low";
+  if (v > max) return "high";
+  if (v < min) return "low";
+  return "ok";
+}
+
+async function sendTelegram(env, text) {
+  const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }),
+  });
+  if (!res.ok) console.log("Telegram 傳送失敗", res.status, await res.text());
+}
+
+// 警報狀態存在 KV（沒有設定 KV 時，退而求其次用快取，可能偶爾重複通知）
+const STATE_KEY = "alert-state";
+async function loadState(env) {
+  if (env.ALERT_KV) return JSON.parse((await env.ALERT_KV.get(STATE_KEY)) || "null");
+  const hit = await caches.default.match("https://alert-state.internal/");
+  return hit ? hit.json() : null;
+}
+async function saveState(env, state) {
+  if (env.ALERT_KV) return env.ALERT_KV.put(STATE_KEY, JSON.stringify(state));
+  await caches.default.put("https://alert-state.internal/",
+    new Response(JSON.stringify(state), { headers: { "Cache-Control": "max-age=86400" } }));
+}
+
+const fmt = (v, d) => (typeof v === "number" ? v.toFixed(d) : "--");
 
 // ---------- 小工具 ----------
 function corsHeaders(origin) {
