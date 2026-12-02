@@ -1,0 +1,1191 @@
+// =====================================================================
+//  ESP8266 環境監測站
+//  感測器：DHT11（溫濕度）、BMP180（氣壓）、BH1750（光照）
+//  顯示：0.96" SSD1306 OLED（分頁顯示，FLASH 鍵切換）
+//  網路：STA 連家用 Wi-Fi，連不上自動開 AP 熱點，可從網頁設定 Wi-Fi
+//  雲端：每分鐘上傳一筆資料到 Firebase Realtime Database
+// =====================================================================
+
+#include <Arduino.h>
+#include <Wire.h>
+#include <SPI.h>
+#include <Adafruit_Sensor.h>
+#include <Adafruit_BMP085_U.h>
+#include <DHT.h>
+#include <BH1750.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <ESP8266WiFi.h>
+#include <ESP8266WebServer.h>
+#include <ESP8266HTTPClient.h>
+#include <WiFiClientSecureBearSSL.h>
+#include <DNSServer.h>
+#include <LittleFS.h>
+#include <ArduinoJson.h>
+#include <time.h>
+#include <map>
+#include <vector>
+#include <algorithm>
+#include <memory>
+
+extern "C" {
+  #include "user_interface.h"
+}
+
+#include "secrets.h"            // 預設 Wi-Fi 帳密（不會上傳到 GitHub）
+#include "config.h"             // Firebase 公開設定
+#include "firebase_secrets.h"   // Firebase 裝置帳號密碼（不會上傳到 GitHub）
+
+#define FIREBASE_PASSWORD_PLACEHOLDER "請填入裝置帳號密碼"
+
+// ==== 腳位 ====
+#define DHTPIN     2   // D4
+#define DHTTYPE    DHT11
+#define BUTTON_PIN 0   // D3 = 板子上的 FLASH 按鈕（按下為 LOW）
+
+// ==== 警戒範圍 ====
+const float TEMP_MIN = 20, TEMP_MAX = 30;
+const float HUMI_MIN = 40, HUMI_MAX = 60;
+
+// ==== 各種時間設定（毫秒）====
+const unsigned long SENSOR_INTERVAL     = 2000;    // 感測器讀取間隔
+const unsigned long OLED_INTERVAL       = 500;     // OLED 重畫間隔（讓時鐘每秒跳）
+const unsigned long PAGE_INTERVAL       = 4000;    // OLED 自動換頁間隔
+const unsigned long MANUAL_PAGE_HOLD    = 15000;   // 手動換頁後，暫停自動換頁多久
+const unsigned long LONG_PRESS_TIME     = 3000;    // 長按多久算「清除 Wi-Fi 設定」
+const unsigned long DOUBLE_CLICK_GAP    = 400;     // 兩次點擊間隔多短算「雙擊」
+const unsigned long TOAST_TIME          = 1500;    // 提示訊息在 OLED 上停留多久
+const unsigned long STA_CONNECT_TIMEOUT = 8000;    // 開機時連 Wi-Fi 最多等多久
+const unsigned long STA_GIVEUP_TIME     = 120000;  // STA 斷線超過這麼久 → 改開 AP
+const unsigned long AP_RETRY_INTERVAL   = 60000;   // AP 模式下，多久嘗試連回 Wi-Fi 一次
+const unsigned long AP_RETRY_TIMEOUT    = 15000;   // 每次嘗試連回最多等多久
+
+// ==== OLED ====
+#define SCREEN_WIDTH  128
+#define SCREEN_HEIGHT 64
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+
+const uint8_t PAGE_COUNT = 4;
+uint8_t oledPage = 0;
+unsigned long lastPageSwitch = 0;
+unsigned long manualHoldUntil = 0;
+unsigned long lastOLEDUpdate = 0;
+bool oledDirty = true;
+unsigned long toastUntil = 0;   // 提示訊息顯示到什麼時候
+bool showingAlert = false;      // 目前是否顯示警報畫面
+bool lastAlert = false;         // 上一次檢查時是否在警報中
+
+// ==== 感測器 ====
+DHT dht(DHTPIN, DHTTYPE);
+Adafruit_BMP085_Unified bmp = Adafruit_BMP085_Unified(10085);
+BH1750 lightMeter;
+float temp = NAN, humidity = NAN, pressure = NAN, lux = NAN;
+unsigned long lastSensorUpdate = 0;
+
+// ==== 網路 ====
+enum WiFiModeState { MODE_OFFLINE, MODE_STA, MODE_AP };
+WiFiModeState currentMode = MODE_OFFLINE;
+
+ESP8266WebServer server(80);
+DNSServer dnsServer;   // AP 模式下讓手機自動跳出設定頁
+
+String staSSID, staPass;              // 目前使用的 Wi-Fi 帳密
+const char* WIFI_FILE = "/wifi.txt";  // 網頁設定的帳密存在這個檔案
+
+unsigned long disconnectedSince = 0;  // STA 斷線的時間點（0 = 沒斷線）
+bool apRetrying = false;              // AP 模式下是否正在嘗試連回 Wi-Fi
+unsigned long apRetryStart = 0;
+unsigned long lastAPRetry = 0;
+unsigned long restartAt = 0;          // 排定重新開機的時間（0 = 不重開）
+bool manualOffline = false;           // 是否是使用者雙擊 FLASH 手動關掉 Wi-Fi
+
+String locationInfo = "-";
+
+// ==== STA 模式訪客紀錄 ====
+std::map<String, unsigned long> staVisitors;
+const unsigned long VISITOR_TIMEOUT = 30000;  // 30 秒內有請求算一個訪客
+
+// ==== 按鈕 ====
+bool btnPrev = HIGH;
+unsigned long btnDownAt = 0;
+bool longPressHandled = false;
+uint8_t clickCount = 0;
+unsigned long lastReleaseAt = 0;
+
+// ==== Firebase 上傳 ====
+enum UploadState { UP_NONE, UP_OK, UP_FAIL };
+UploadState uploadState = UP_NONE;
+String fbIdToken;                        // 登入後拿到的通行證（約 1 小時有效）
+unsigned long fbTokenAt = 0;
+const unsigned long FB_TOKEN_LIFETIME = 50UL * 60 * 1000;  // 50 分鐘就重新登入，避免過期
+unsigned long nextUploadAt = 10000;      // 開機約 10 秒後先上傳第一筆
+unsigned long uploadCount = 0;           // 開機後成功上傳幾筆
+String uploadError = "";                 // 最近一次失敗的原因
+
+
+// =====================================================================
+//  小工具
+// =====================================================================
+
+bool tempOK() { return isnan(temp) || (temp >= TEMP_MIN && temp <= TEMP_MAX); }
+bool humiOK() { return isnan(humidity) || (humidity >= HUMI_MIN && humidity <= HUMI_MAX); }
+bool isAlert() { return !tempOK() || !humiOK(); }
+
+bool timeSynced() { return time(nullptr) > 1700000000; }  // NTP 對時成功後才會大於這個值
+
+String htmlEscape(const String& s) {
+  String out;
+  for (char c : s) {
+    if (c == '<') out += "&lt;";
+    else if (c == '>') out += "&gt;";
+    else if (c == '&') out += "&amp;";
+    else if (c == '"') out += "&quot;";
+    else out += c;
+  }
+  return out;
+}
+
+void scheduleRestart(unsigned long delayMs) { restartAt = millis() + delayMs; }
+
+
+// =====================================================================
+//  Wi-Fi 帳密存取（LittleFS）
+// =====================================================================
+
+void loadWiFiConfig() {
+  // 先用 secrets.h 的預設值
+  staSSID = WIFI_STA_SSID;
+  staPass = WIFI_STA_PASS;
+
+  // 如果網頁上設定過，就用存起來的
+  if (LittleFS.exists(WIFI_FILE)) {
+    File f = LittleFS.open(WIFI_FILE, "r");
+    if (f) {
+      String s = f.readStringUntil('\n');
+      String p = f.readStringUntil('\n');
+      f.close();
+      s.replace("\r", "");
+      p.replace("\r", "");
+      if (s.length() > 0) {
+        staSSID = s;
+        staPass = p;
+        Serial.println(String("使用網頁設定的 Wi-Fi：") + staSSID);
+        return;
+      }
+    }
+  }
+  Serial.println(String("使用 secrets.h 預設的 Wi-Fi：") + staSSID);
+}
+
+bool saveWiFiConfig(const String& s, const String& p) {
+  File f = LittleFS.open(WIFI_FILE, "w");
+  if (!f) return false;
+  f.print(s + "\n" + p + "\n");
+  f.close();
+  return true;
+}
+
+void clearWiFiConfig() {
+  LittleFS.remove(WIFI_FILE);
+}
+
+
+// =====================================================================
+//  Wi-Fi 連線管理
+// =====================================================================
+
+uint8_t getAPClientCount() {
+  return wifi_softap_get_station_num();
+}
+
+int getSTAClientCount() {
+  unsigned long now = millis();
+  for (auto it = staVisitors.begin(); it != staVisitors.end(); ) {
+    if (now - it->second > VISITOR_TIMEOUT) it = staVisitors.erase(it);
+    else ++it;
+  }
+  return staVisitors.size();
+}
+
+void recordVisitor() {
+  if (currentMode == MODE_STA) {
+    staVisitors[server.client().remoteIP().toString()] = millis();
+  }
+}
+
+void listAPClients() {
+  struct station_info* station = wifi_softap_get_station_info();
+  Serial.println("=== AP Connected Clients ===");
+  while (station != NULL) {
+    IPAddress ip = IPAddress((uint32_t)station->ip.addr);
+    uint8_t* mac = station->bssid;
+    Serial.printf("IP: %s, MAC: %02X:%02X:%02X:%02X:%02X:%02X\n",
+                  ip.toString().c_str(), mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    station = STAILQ_NEXT(station, next);
+  }
+  wifi_softap_free_station_info();
+}
+
+// 透過 IP 查詢地理位置
+void getLocationFromIP() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  WiFiClient client;
+  HTTPClient http;
+  http.setTimeout(3000);
+  http.begin(client, "http://ip-api.com/json/");
+  int httpCode = http.GET();
+  if (httpCode == HTTP_CODE_OK) {
+    DynamicJsonDocument doc(1024);
+    if (!deserializeJson(doc, http.getString())) {
+      locationInfo = doc["country"].as<String>() + " " + doc["city"].as<String>();
+      Serial.println("Location: " + locationInfo);
+    }
+  }
+  http.end();
+}
+
+// 開機時嘗試連 Wi-Fi（會等待）
+bool connectSTA(unsigned long timeout) {
+  if (staSSID.length() == 0) return false;
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(staSSID.c_str(), staPass.c_str());
+  unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < timeout) {
+    delay(250);
+    Serial.print(".");
+  }
+  Serial.println();
+  return WiFi.status() == WL_CONNECTED;
+}
+
+// 連上 Wi-Fi 後要做的事
+void onSTAConnected() {
+  currentMode = MODE_STA;
+  disconnectedSince = 0;
+  Serial.print("已連上 Wi-Fi，IP: ");
+  Serial.println(WiFi.localIP());
+  configTime(8 * 3600, 0, "pool.ntp.org", "time.stdtime.gov.tw");
+  if (locationInfo == "-") getLocationFromIP();
+  oledDirty = true;
+}
+
+void startAPMode() {
+  WiFi.mode(WIFI_AP);
+  if (WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS)) {
+    currentMode = MODE_AP;
+    dnsServer.start(53, "*", WiFi.softAPIP());  // 所有網址都導向自己 → 手機會自動跳出設定頁
+    Serial.printf("AP 模式已啟動，SSID: %s，IP: %s\n",
+                  WIFI_AP_SSID, WiFi.softAPIP().toString().c_str());
+  } else {
+    currentMode = MODE_OFFLINE;
+    Serial.println("AP 模式失敗，進入 Offline mode");
+  }
+  apRetrying = false;
+  lastAPRetry = millis();
+  disconnectedSince = 0;
+  oledDirty = true;
+}
+
+void stopAPMode() {
+  dnsServer.stop();
+  WiFi.softAPdisconnect(true);
+}
+
+void showMessage(const String& line1, const String& line2);  // 在後面定義
+
+// 手動關閉 Wi-Fi（完全關掉無線電，感測器和 OLED 照常運作）
+void goOffline() {
+  if (currentMode == MODE_AP) stopAPMode();
+  WiFi.disconnect();
+  WiFi.mode(WIFI_OFF);
+  WiFi.forceSleepBegin();
+  currentMode = MODE_OFFLINE;
+  manualOffline = true;
+  apRetrying = false;
+  disconnectedSince = 0;
+  Serial.println("手動切換：Offline（Wi-Fi 已關閉）");
+  showMessage("WiFi OFF", "Double-click to resume");
+  toastUntil = millis() + TOAST_TIME;
+}
+
+// 從手動 Offline 恢復連線（和開機流程一樣：先連 Wi-Fi，失敗就開 AP）
+void goOnline() {
+  manualOffline = false;
+  WiFi.forceSleepWake();
+  delay(1);
+  Serial.println("手動切換：恢復連線");
+  showMessage("Connecting WiFi...", staSSID);
+  if (connectSTA(STA_CONNECT_TIMEOUT)) {
+    onSTAConnected();
+  } else {
+    Serial.println("STA 失敗，啟動 AP 模式...");
+    startAPMode();
+  }
+  oledDirty = true;
+}
+
+void toggleOffline() {
+  if (currentMode == MODE_OFFLINE) goOnline();
+  else goOffline();
+}
+
+// 每次 loop 都會呼叫：處理斷線重連、AP 模式下自動連回
+void handleWiFi() {
+  unsigned long now = millis();
+
+  if (currentMode == MODE_STA) {
+    if (WiFi.status() == WL_CONNECTED) {
+      if (disconnectedSince != 0) {
+        Serial.println("Wi-Fi 已重新連上！");
+        disconnectedSince = 0;
+        if (locationInfo == "-") getLocationFromIP();
+        oledDirty = true;
+      }
+    } else {
+      // ESP8266 會自動重連（setAutoReconnect），這裡只負責計時
+      if (disconnectedSince == 0) {
+        disconnectedSince = now;
+        Serial.println("Wi-Fi 斷線，自動重連中...");
+        oledDirty = true;
+      } else if (now - disconnectedSince > STA_GIVEUP_TIME) {
+        Serial.println("重連太久都失敗，改開 AP 模式");
+        startAPMode();
+      }
+    }
+  }
+  else if (currentMode == MODE_AP) {
+    if (!apRetrying) {
+      // 沒有人連著 AP 時，每隔一段時間偷偷試著連回家裡的 Wi-Fi
+      if (staSSID.length() > 0 && now - lastAPRetry > AP_RETRY_INTERVAL && getAPClientCount() == 0) {
+        Serial.println("AP 模式：嘗試連回 Wi-Fi...");
+        WiFi.mode(WIFI_AP_STA);
+        WiFi.begin(staSSID.c_str(), staPass.c_str());
+        apRetrying = true;
+        apRetryStart = now;
+      }
+    } else if (WiFi.status() == WL_CONNECTED) {
+      apRetrying = false;
+      stopAPMode();
+      WiFi.mode(WIFI_STA);
+      onSTAConnected();
+    } else if (now - apRetryStart > AP_RETRY_TIMEOUT) {
+      Serial.println("還是連不上，繼續維持 AP 模式");
+      WiFi.disconnect();
+      WiFi.mode(WIFI_AP);
+      apRetrying = false;
+      lastAPRetry = now;
+    }
+  }
+}
+
+
+// =====================================================================
+//  Firebase 上傳（用 REST API，不需要額外函式庫）
+// =====================================================================
+
+bool firebaseConfigured() {
+  return strlen(FIREBASE_PASSWORD) > 0 && strcmp(FIREBASE_PASSWORD, FIREBASE_PASSWORD_PLACEHOLDER) != 0;
+}
+
+// 取出 Firebase 錯誤訊息，例如 INVALID_LOGIN_CREDENTIALS
+String firebaseErrorMessage(const String& resp) {
+  StaticJsonDocument<64> filter;
+  filter["error"]["message"] = true;
+  DynamicJsonDocument doc(512);
+  if (!deserializeJson(doc, resp, DeserializationOption::Filter(filter))) {
+    const char* msg = doc["error"]["message"];
+    if (msg) return String(msg);
+  }
+  return "";
+}
+
+// 用裝置帳號登入，拿到 idToken（之後寫資料庫要帶著它）
+bool firebaseSignIn(BearSSL::WiFiClientSecure& client) {
+  HTTPClient http;
+  http.setTimeout(8000);
+  String url = String("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=") + FIREBASE_API_KEY;
+  if (!http.begin(client, url)) { uploadError = "login: begin failed"; return false; }
+  http.addHeader("Content-Type", "application/json");
+
+  DynamicJsonDocument req(256);
+  req["email"] = FIREBASE_EMAIL;
+  req["password"] = FIREBASE_PASSWORD;
+  req["returnSecureToken"] = true;
+  String body;
+  serializeJson(req, body);
+
+  int code = http.POST(body);
+  String resp = (code > 0) ? http.getString() : "";
+  http.end();
+
+  if (code != 200) {
+    String msg = firebaseErrorMessage(resp);
+    uploadError = "login " + String(code) + (msg.length() ? String(" ") + msg : String(""));
+    Serial.println("Firebase 登入失敗：" + uploadError);
+    return false;
+  }
+
+  StaticJsonDocument<64> filter;
+  filter["idToken"] = true;
+  DynamicJsonDocument doc(2048);
+  if (deserializeJson(doc, resp, DeserializationOption::Filter(filter))) {
+    uploadError = "login: bad response";
+    return false;
+  }
+  fbIdToken = doc["idToken"].as<String>();
+  fbTokenAt = millis();
+  Serial.println("Firebase 登入成功");
+  return fbIdToken.length() > 0;
+}
+
+// 上傳一筆資料：加到 readings（歷史），同時更新 latest（最新值）
+void firebaseUpload() {
+  unsigned long now = millis();
+  nextUploadAt = now + UPLOAD_INTERVAL_MS;
+
+  if (isnan(temp) && isnan(humidity) && isnan(pressure) && isnan(lux)) return;  // 還沒有任何數據
+
+  std::unique_ptr<BearSSL::WiFiClientSecure> client(new BearSSL::WiFiClientSecure);
+  client->setInsecure();   // 不檢查憑證：ESP8266 記憶體有限，專題用途可接受
+
+  // 沒登入過、或通行證快過期 → 重新登入
+  if (fbIdToken.length() == 0 || now - fbTokenAt > FB_TOKEN_LIFETIME) {
+    if (!firebaseSignIn(*client)) {
+      uploadState = UP_FAIL;
+      nextUploadAt = millis() + 5UL * 60 * 1000;   // 登入失敗：5 分鐘後再試，避免被 Firebase 封鎖
+      oledDirty = true;
+      return;
+    }
+  }
+
+  // 要上傳的資料，t 用 Firebase 伺服器的時間（毫秒）
+  DynamicJsonDocument doc(256);
+  if (!isnan(temp))     doc["temp"] = serialized(String(temp, 1));
+  if (!isnan(humidity)) doc["humi"] = serialized(String(humidity, 0));
+  if (!isnan(pressure)) doc["pres"] = serialized(String(pressure, 1));
+  if (!isnan(lux))      doc["lux"]  = serialized(String(lux, 0));
+  doc["t"][".sv"] = "timestamp";
+  String body;
+  serializeJson(doc, body);
+
+  HTTPClient http;
+  http.setTimeout(8000);
+  http.setReuse(true);   // 兩個請求共用同一條加密連線，比較快
+  String base = String(FIREBASE_DB_URL);
+
+  // 1) 歷史資料：POST 會自動產生一個不重複的 key
+  http.begin(*client, base + "/readings.json?auth=" + fbIdToken);
+  http.addHeader("Content-Type", "application/json");
+  int code = http.POST(body);
+  String resp = (code > 0) ? http.getString() : "";
+
+  // 2) 最新值：PUT 直接覆蓋
+  if (code == 200) {
+    http.begin(*client, base + "/latest.json?auth=" + fbIdToken);
+    http.addHeader("Content-Type", "application/json");
+    code = http.PUT(body);
+    resp = (code > 0) ? http.getString() : "";
+  }
+  http.end();
+
+  if (code == 200) {
+    uploadState = UP_OK;
+    uploadCount++;
+    uploadError = "";
+    Serial.printf("☁ 上傳成功 #%lu：%s（剩餘記憶體 %u bytes）\n", uploadCount, body.c_str(), ESP.getFreeHeap());
+  } else {
+    uploadState = UP_FAIL;
+    if (code == 401) fbIdToken = "";   // 通行證失效，下次重新登入
+    String msg = (code > 0) ? firebaseErrorMessage(resp) : HTTPClient::errorToString(code);
+    uploadError = "upload " + String(code) + (msg.length() ? String(" ") + msg : String(""));
+    Serial.println("上傳失敗：" + uploadError);
+    nextUploadAt = millis() + 30000;   // 30 秒後重試
+  }
+  oledDirty = true;
+}
+
+String uploadStatusText() {
+  if (!firebaseConfigured()) return "未設定密碼（firebase_secrets.h）";
+  if (uploadState == UP_OK) return "正常（開機後 " + String(uploadCount) + " 筆）";
+  if (uploadState == UP_FAIL) return "失敗：" + uploadError;
+  return "等待中";
+}
+
+
+// =====================================================================
+//  網頁
+// =====================================================================
+
+static const char INDEX_HTML[] PROGMEM = R"rawliteral(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset='UTF-8'>
+  <meta name='viewport' content='width=device-width,initial-scale=1'>
+  <title>ESP8266 感測器監控</title>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; background-color: #f0f4f8; color: #333; }
+    h1 { font-size: 28px; margin-top: 20px; }
+    .data { font-size: 22px; margin: 10px 0; padding: 10px; border-radius: 8px; background: white; display: inline-block; min-width: 220px; }
+    #time { font-size: 20px; color: #666; }
+    .alert { color: red; font-weight: bold; }
+    a { display: inline-block; margin: 20px; color: #0366d6; }
+  </style>
+  <script>
+    function fmt(v, digits, unit) { return (v === null || v === undefined) ? '-' : v.toFixed(digits) + unit; }
+    function updateData() {
+      fetch('/data')
+        .then(res => res.json())
+        .then(d => {
+          document.getElementById('mode').innerText = d.mode;
+          document.getElementById('time').innerText = d.time;
+          document.getElementById('temp').innerText = fmt(d.temp, 1, ' °C');
+          document.getElementById('humi').innerText = fmt(d.humi, 0, ' %');
+          document.getElementById('pres').innerText = fmt(d.pres, 1, ' hPa');
+          document.getElementById('lux').innerText = fmt(d.lux, 0, ' lx');
+          document.getElementById('clients').innerText = d.clients;
+          document.getElementById('location').innerText = d.location;
+          document.getElementById('cloud').innerText = d.cloud;
+          document.getElementById('alert').style.display = d.alert ? 'block' : 'none';
+        })
+        .catch(() => { document.getElementById('mode').innerText = '連線中斷'; });
+    }
+    setInterval(updateData, 2500);
+    window.onload = updateData;
+  </script>
+</head>
+<body>
+  <h1>ESP8266 感測器監控</h1>
+  <div id="alert" class="alert" style="display:none;">⚠️ ALERT!</div>
+  <div class="data">模式: <span id="mode">-</span></div><br>
+  <div id="time">-</div>
+  <div class="data">溫度: <span id="temp">-</span></div><br>
+  <div class="data">濕度: <span id="humi">-</span></div><br>
+  <div class="data">氣壓: <span id="pres">-</span></div><br>
+  <div class="data">光照: <span id="lux">-</span></div><br>
+  <div class="data">連線人數: <span id="clients">-</span></div><br>
+  <div class="data">位置: <span id="location">-</span></div><br>
+  <div class="data">雲端上傳: <span id="cloud">-</span></div><br>
+  <a href="/wifi">⚙️ Wi-Fi 設定</a>
+</body>
+</html>
+)rawliteral";
+
+static const char WIFI_HTML[] PROGMEM = R"rawliteral(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset='UTF-8'>
+  <meta name='viewport' content='width=device-width,initial-scale=1'>
+  <title>Wi-Fi 設定</title>
+  <style>
+    body { font-family: Arial, sans-serif; background-color: #f0f4f8; color: #333; max-width: 420px; margin: 0 auto; padding: 16px; }
+    h1 { text-align: center; }
+    .card { background: white; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    label { display: block; margin-top: 12px; font-weight: bold; }
+    input, select { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; margin-top: 4px; }
+    button { width: 100%; padding: 12px; font-size: 16px; margin-top: 12px; border: none; border-radius: 6px; background: #0366d6; color: white; }
+    button.secondary { background: #888; }
+    button.danger { background: #d73a49; }
+    .hint { color: #666; font-size: 14px; }
+    .center { text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>Wi-Fi 設定</h1>
+  <div class="card">
+    <p id="cur">目前設定：-</p>
+    <p class="hint">ESP8266 只支援 2.4GHz 的 Wi-Fi。</p>
+    <form method="POST" action="/savewifi">
+      <label>附近的網路</label>
+      <select id="list" onchange="document.getElementById('ssid').value=this.value"></select>
+      <button type="button" class="secondary" onclick="scan()">重新掃描</button>
+      <label>Wi-Fi 名稱（SSID）</label>
+      <input id="ssid" name="ssid" maxlength="32" required>
+      <label>密碼</label>
+      <input id="pass" name="pass" type="password" maxlength="63">
+      <label class="hint"><input type="checkbox" style="width:auto" onclick="document.getElementById('pass').type=this.checked?'text':'password'"> 顯示密碼</label>
+      <button type="submit">儲存並重新開機</button>
+    </form>
+  </div>
+  <div class="card">
+    <form method="POST" action="/forgetwifi" onsubmit="return confirm('確定要清除網頁設定的 Wi-Fi，改回程式預設值？')">
+      <button type="submit" class="danger">清除設定（改回預設）</button>
+    </form>
+  </div>
+  <p class="center"><a href="/">← 回到監控頁</a></p>
+  <script>
+    function scan() {
+      const list = document.getElementById('list');
+      list.innerHTML = '<option value="">掃描中...</option>';
+      fetch('/scan')
+        .then(r => r.json())
+        .then(d => {
+          document.getElementById('cur').textContent = '目前設定：' + d.current;
+          list.innerHTML = '';
+          const first = document.createElement('option');
+          first.value = '';
+          first.textContent = '-- 找到 ' + d.networks.length + ' 個網路，點選帶入 --';
+          list.appendChild(first);
+          d.networks.forEach(n => {
+            const o = document.createElement('option');
+            o.value = n.ssid;
+            o.textContent = n.ssid + '（' + n.rssi + ' dBm' + (n.open ? '，無密碼' : '') + '）';
+            list.appendChild(o);
+          });
+        })
+        .catch(() => { list.innerHTML = '<option value="">掃描失敗，請重試</option>'; });
+    }
+    window.onload = scan;
+  </script>
+</body>
+</html>
+)rawliteral";
+
+// 簡單的訊息頁
+void sendMessagePage(const String& title, const String& msg, bool backLink) {
+  String html = F("<!DOCTYPE html><html><head><meta charset='UTF-8'>"
+                  "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                  "<style>body{font-family:Arial,sans-serif;text-align:center;background:#f0f4f8;padding:40px 16px;}</style>"
+                  "</head><body>");
+  html += String("<h1>") + title + "</h1><p>" + msg + "</p>";
+  if (backLink) html += F("<p><a href='/wifi'>← 返回</a></p>");
+  html += F("</body></html>");
+  server.send(200, "text/html", html);
+}
+
+void handleRoot() {
+  recordVisitor();
+  server.send_P(200, "text/html", INDEX_HTML);
+}
+
+void handleWiFiPage() {
+  server.send_P(200, "text/html", WIFI_HTML);
+}
+
+String modeString() {
+  if (currentMode == MODE_STA) {
+    return (WiFi.status() == WL_CONNECTED) ? "Online (STA)" : "Reconnecting...";
+  }
+  if (currentMode == MODE_AP) return "AP Mode";
+  return "Offline";
+}
+
+void handleData() {
+  recordVisitor();
+
+  String timeStr = "-";
+  if (timeSynced()) {
+    time_t now = time(nullptr);
+    struct tm* p_tm = localtime(&now);
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%04d/%02d/%02d %02d:%02d:%02d",
+             p_tm->tm_year + 1900, p_tm->tm_mon + 1, p_tm->tm_mday,
+             p_tm->tm_hour, p_tm->tm_min, p_tm->tm_sec);
+    timeStr = buf;
+  }
+
+  DynamicJsonDocument doc(512);
+  doc["mode"] = modeString();
+  doc["time"] = timeStr;
+  doc["temp"] = temp;        // NAN 會自動變成 null
+  doc["humi"] = humidity;
+  doc["pres"] = pressure;
+  doc["lux"] = lux;
+  doc["clients"] = (currentMode == MODE_AP) ? getAPClientCount() : getSTAClientCount();
+  doc["location"] = locationInfo;
+  doc["alert"] = isAlert();
+  doc["cloud"] = uploadStatusText();
+
+  String output;
+  serializeJson(doc, output);
+  server.send(200, "application/json", output);
+}
+
+// 掃描附近的 Wi-Fi，回傳 JSON
+void handleScan() {
+  int n = WiFi.scanNetworks();
+
+  // 依訊號強度排序
+  std::vector<int> idx;
+  for (int i = 0; i < n; i++) idx.push_back(i);
+  std::sort(idx.begin(), idx.end(), [](int a, int b) { return WiFi.RSSI(a) > WiFi.RSSI(b); });
+
+  DynamicJsonDocument doc(3072);
+  doc["current"] = staSSID.length() ? staSSID : String("(未設定)");
+  JsonArray arr = doc.createNestedArray("networks");
+
+  for (int i : idx) {
+    String s = WiFi.SSID(i);
+    if (s.length() == 0) continue;   // 隱藏的網路
+    bool dup = false;
+    for (JsonVariant v : arr) {
+      if (v["ssid"].as<String>() == s) { dup = true; break; }
+    }
+    if (dup) continue;
+    JsonObject o = arr.createNestedObject();
+    o["ssid"] = s;
+    o["rssi"] = WiFi.RSSI(i);
+    o["open"] = (WiFi.encryptionType(i) == ENC_TYPE_NONE);
+    if (arr.size() >= 15) break;
+  }
+  WiFi.scanDelete();
+
+  String out;
+  serializeJson(doc, out);
+  server.send(200, "application/json", out);
+}
+
+void handleSaveWiFi() {
+  String s = server.arg("ssid");
+  String p = server.arg("pass");
+  s.trim();
+
+  if (s.length() == 0 || s.length() > 32) {
+    sendMessagePage("❌ 名稱不正確", "Wi-Fi 名稱長度要在 1～32 字元之間。", true);
+    return;
+  }
+  if (p.length() > 0 && (p.length() < 8 || p.length() > 63)) {
+    sendMessagePage("❌ 密碼不正確", "Wi-Fi 密碼要是 8～63 字元（沒有密碼就留空）。", true);
+    return;
+  }
+  if (!saveWiFiConfig(s, p)) {
+    sendMessagePage("❌ 儲存失敗", "寫入檔案系統失敗，請再試一次。", true);
+    return;
+  }
+
+  Serial.println(String("已儲存新的 Wi-Fi：") + s);
+  sendMessagePage("✅ 已儲存",
+                  String("裝置將重新開機並連線到「") + htmlEscape(s) + "」。<br>"
+                  "連上後請到 OLED 的 Network 頁查看新的 IP。", false);
+  scheduleRestart(2000);
+}
+
+void handleForgetWiFi() {
+  clearWiFiConfig();
+  Serial.println("已清除網頁設定的 Wi-Fi");
+  sendMessagePage("✅ 已清除", "裝置將重新開機，改用程式預設的 Wi-Fi。", false);
+  scheduleRestart(2000);
+}
+
+void handleNotFound() {
+  if (currentMode == MODE_AP) {
+    // AP 模式：任何網址都導到設定頁（手機會自動跳出登入畫面）
+    server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/wifi", true);
+    server.send(302, "text/plain", "");
+  } else {
+    server.send(404, "text/plain", "Not found");
+  }
+}
+
+
+// =====================================================================
+//  OLED 分頁顯示
+// =====================================================================
+
+// OLED 標題列用的簡短模式名稱
+const char* modeShort() {
+  if (currentMode == MODE_STA) return (WiFi.status() == WL_CONNECTED) ? "Online" : "Reconnect";
+  if (currentMode == MODE_AP) return apRetrying ? "AP (retry)" : "AP";
+  return "Offline";
+}
+
+// ==== 雙色 OLED 版面 ====
+// 上面 16 行像素（y = 0~15）是黃色，下面 48 行（y = 16~63）是藍色。
+// 文字不要跨過 y = 16，不然會一半黃一半藍。
+const int SUBLINE_Y = 8;    // 黃色區第二行
+const int ROW1_Y    = 18;   // 藍色區第一個大字列（18~35）
+const int ROW2_Y    = 42;   // 藍色區第二個大字列（42~59）
+
+// 黃色區第一行：每一頁都顯示 Mode 和頁碼（警報中整條反白提醒）
+void drawHeader() {
+  display.setTextSize(1);
+  bool alert = isAlert();
+  if (alert) {
+    display.fillRect(0, 0, SCREEN_WIDTH, 8, SSD1306_WHITE);
+    display.setTextColor(SSD1306_BLACK);
+  } else {
+    display.setTextColor(SSD1306_WHITE);
+  }
+
+  display.setCursor(1, 0);
+  display.print("Mode:");
+  display.print(modeShort());
+
+  char buf[8];
+  snprintf(buf, sizeof(buf), "%d/%d", oledPage + 1, PAGE_COUNT);
+  int pageX = SCREEN_WIDTH - strlen(buf) * 6;
+  display.setCursor(pageX, 0);
+  display.print(buf);
+
+  // 雲端上傳狀態：↑ = 上傳成功，x = 失敗
+  if (uploadState != UP_NONE) {
+    display.setCursor(pageX - 9, 0);
+    display.write(uploadState == UP_OK ? (uint8_t)0x18 : (uint8_t)'x');
+  }
+
+  display.setTextColor(SSD1306_WHITE);
+}
+
+// 黃色區的第二行小字（每頁自己決定要顯示什麼）
+void drawSubline(const String& text) {
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(1, SUBLINE_Y);
+  display.print(text.length() > 21 ? text.substring(0, 21) : text);
+}
+
+// 一行大字數值：小標籤 + 大數字 + 小單位，超出範圍時反白
+void drawValueLine(int y, const char* label, float v, int decimals, const char* unit, bool ok) {
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, y + 5);
+  display.print(label);
+
+  if (!ok) {
+    display.fillRect(28, y, SCREEN_WIDTH - 28, 18, SSD1306_WHITE);
+    display.setTextColor(SSD1306_BLACK);
+  }
+
+  display.setTextSize(2);
+  display.setCursor(30, y + 1);
+  if (isnan(v)) display.print("--");
+  else display.print(v, decimals);
+
+  display.setTextSize(1);
+  display.setCursor(display.getCursorX() + 2, y + 9);
+  display.print(unit);
+  display.setTextColor(SSD1306_WHITE);
+}
+
+void drawPageClimate() {
+  drawSubline("Temp & Humidity");
+  drawValueLine(ROW1_Y, "Temp", temp, 1, "C", tempOK());
+  drawValueLine(ROW2_Y, "Humi", humidity, 0, "%", humiOK());
+}
+
+void drawPagePressureLight() {
+  drawSubline("Pressure & Light");
+  drawValueLine(ROW1_Y, "Pres", pressure, 1, "hPa", true);
+  drawValueLine(ROW2_Y, "Lux", lux, 0, "lx", true);
+}
+
+// 網路頁：黃色區放 IP / SSID，藍色區放大字
+void drawPageNetwork() {
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+
+  if (currentMode == MODE_STA && WiFi.status() == WL_CONNECTED) {
+    drawSubline("IP " + WiFi.localIP().toString());
+    drawValueLine(ROW1_Y, "WiFi", WiFi.RSSI(), 0, "dBm", WiFi.RSSI() > -80);  // 訊號太弱時反白
+    drawValueLine(ROW2_Y, "User", getSTAClientCount(), 0, "", true);
+  }
+  else if (currentMode == MODE_STA) {
+    drawSubline("To " + staSSID);
+    drawValueLine(ROW1_Y, "Lost", (millis() - disconnectedSince) / 1000, 0, "s", false);
+    display.setCursor(0, 46);
+    display.print("AP opens after 120s");
+  }
+  else if (currentMode == MODE_AP) {
+    drawSubline(String("SSID ") + WIFI_AP_SSID);
+    display.setCursor(0, 18);
+    display.print("Pass "); display.print(WIFI_AP_PASS);
+    display.setCursor(0, 28);
+    display.print("IP   "); display.print(WiFi.softAPIP());
+    drawValueLine(ROW2_Y, "User", getAPClientCount(), 0, "", true);
+  }
+  else {
+    drawSubline(manualOffline ? "Manual offline" : "AP failed to start");
+    display.setTextSize(2);
+    display.setCursor(16, 20);
+    display.print("WiFi OFF");
+    display.setTextSize(1);
+    display.setCursor(0, 46);
+    display.print("Double-click FLASH");
+    display.setCursor(0, 55);
+    display.print(manualOffline ? "to go online" : "to retry");
+  }
+}
+
+// 時鐘頁：黃色區放日期，藍色區放大字時間
+void drawPageClock() {
+  if (!timeSynced()) {
+    drawSubline("Clock");
+    display.setTextSize(1);
+    display.setCursor(0, 26);
+    display.println("Time not synced");
+    display.println("(needs Wi-Fi)");
+    return;
+  }
+
+  static const char* WEEKDAYS[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+  time_t now = time(nullptr);
+  struct tm* t = localtime(&now);
+  char buf[32];
+
+  snprintf(buf, sizeof(buf), "%04d/%02d/%02d  %s",
+           t->tm_year + 1900, t->tm_mon + 1, t->tm_mday, WEEKDAYS[t->tm_wday]);
+  drawSubline(buf);
+
+  display.setTextSize(2);
+  snprintf(buf, sizeof(buf), "%02d:%02d:%02d", t->tm_hour, t->tm_min, t->tm_sec);
+  display.setCursor(16, 32);
+  display.print(buf);
+}
+
+// 溫濕度狀態文字
+const char* levelText(float v, float lo, float hi) {
+  if (isnan(v)) return "--";
+  if (v > hi) return "HIGH";
+  if (v < lo) return "LOW";
+  return "OK";
+}
+
+// 警報畫面：上方照常顯示 Mode，中間大字「! ALERT !」閃爍，下面列出原因
+void drawAlertScreen() {
+  drawHeader();
+  drawSubline("Out of range!");
+
+  bool blinkOn = (millis() / 500) % 2 == 0;
+  if (blinkOn) {
+    display.fillRect(0, 20, SCREEN_WIDTH, 18, SSD1306_WHITE);
+    display.setTextColor(SSD1306_BLACK);
+  }
+  display.setTextSize(2);
+  display.setCursor(10, 21);
+  display.print("! ALERT !");
+  display.setTextColor(SSD1306_WHITE);
+
+  char buf[24];
+  display.setTextSize(1);
+  display.setCursor(0, 44);
+  if (isnan(temp)) snprintf(buf, sizeof(buf), "Temp  --");
+  else snprintf(buf, sizeof(buf), "Temp %5.1f C  %s", temp, levelText(temp, TEMP_MIN, TEMP_MAX));
+  display.print(buf);
+  display.setCursor(0, 54);
+  if (isnan(humidity)) snprintf(buf, sizeof(buf), "Humi  --");
+  else snprintf(buf, sizeof(buf), "Humi %5.0f %%  %s", humidity, levelText(humidity, HUMI_MIN, HUMI_MAX));
+  display.print(buf);
+}
+
+void updateOLED() {
+  display.clearDisplay();
+  if (showingAlert) {
+    drawAlertScreen();
+    display.display();
+    return;
+  }
+  drawHeader();
+  switch (oledPage) {
+    case 0: drawPageClimate(); break;
+    case 1: drawPagePressureLight(); break;
+    case 2: drawPageNetwork(); break;
+    case 3: drawPageClock(); break;
+  }
+  display.display();
+}
+
+void showMessage(const String& line1, const String& line2) {
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, 20);
+  display.println(line1);
+  display.println(line2);
+  display.display();
+}
+
+void nextPage() {
+  oledPage = (oledPage + 1) % PAGE_COUNT;
+  lastPageSwitch = millis();
+  oledDirty = true;
+}
+
+
+// =====================================================================
+//  FLASH 按鈕：單擊換頁、雙擊切換 Offline/Online、長按 3 秒清除 Wi-Fi 設定
+// =====================================================================
+
+void handleButton() {
+  bool state = digitalRead(BUTTON_PIN);
+  unsigned long now = millis();
+
+  if (state == LOW && btnPrev == HIGH) {          // 剛按下
+    btnDownAt = now;
+    longPressHandled = false;
+  }
+
+  if (state == LOW && !longPressHandled && now - btnDownAt > LONG_PRESS_TIME) {  // 長按
+    longPressHandled = true;
+    clickCount = 0;
+    clearWiFiConfig();
+    Serial.println("長按 FLASH：已清除 Wi-Fi 設定，重新開機");
+    showMessage("WiFi settings cleared", "Restarting...");
+    scheduleRestart(1500);
+  }
+
+  if (state == HIGH && btnPrev == LOW) {          // 放開
+    if (!longPressHandled && now - btnDownAt > 50) {   // 50ms 以上才算，避免彈跳
+      clickCount++;
+      lastReleaseAt = now;
+      if (clickCount >= 2) {                      // 雙擊：馬上執行
+        clickCount = 0;
+        toggleOffline();
+      }
+    }
+  }
+
+  // 單擊：要等一下確定不是雙擊，才換頁
+  if (clickCount == 1 && state == HIGH && now - lastReleaseAt > DOUBLE_CLICK_GAP) {
+    clickCount = 0;
+    if (showingAlert) {          // 在警報畫面時，單擊先回到一般頁面
+      showingAlert = false;
+      lastPageSwitch = now;
+      oledDirty = true;
+    } else {
+      nextPage();
+    }
+    manualHoldUntil = now + MANUAL_PAGE_HOLD;
+  }
+
+  btnPrev = state;
+}
+
+
+// =====================================================================
+//  setup / loop
+// =====================================================================
+
+void setup() {
+  Serial.begin(115200);
+  Serial.println();
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+
+  // OLED
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    Serial.println(F("找不到 OLED"));
+    while (true) { delay(1000); }  // 加 delay，避免 ESP8266 看門狗一直重開機
+  }
+  display.cp437(true);   // 使用正確的特殊符號字元表（↑ 等）
+  showMessage("Starting...", "");
+
+  // 感測器
+  dht.begin();
+  if (!bmp.begin()) Serial.println(F("找不到 BMP180"));
+  if (!lightMeter.begin()) Serial.println(F("找不到 BH1750"));
+
+  // 檔案系統（存 Wi-Fi 設定用，第一次會自動格式化）
+  if (!LittleFS.begin()) Serial.println(F("LittleFS 掛載失敗"));
+  loadWiFiConfig();
+
+  // Wi-Fi
+  WiFi.persistent(false);       // 不讓 SDK 一直寫 flash
+  WiFi.setAutoReconnect(true);  // 斷線時自動重連
+  showMessage("Connecting WiFi...", staSSID);
+  if (connectSTA(STA_CONNECT_TIMEOUT)) {
+    onSTAConnected();
+  } else {
+    Serial.println("STA 失敗，啟動 AP 模式...");
+    startAPMode();
+  }
+
+  // Web Server
+  server.on("/", handleRoot);
+  server.on("/data", handleData);
+  server.on("/wifi", HTTP_GET, handleWiFiPage);
+  server.on("/scan", HTTP_GET, handleScan);
+  server.on("/savewifi", HTTP_POST, handleSaveWiFi);
+  server.on("/forgetwifi", HTTP_POST, handleForgetWiFi);
+  server.onNotFound(handleNotFound);
+  server.begin();
+  Serial.println("HTTP 伺服器已啟動");
+
+  if (!firebaseConfigured()) {
+    Serial.println("⚠️ 還沒設定 Firebase 密碼：請編輯 src/firebase_secrets.h");
+  }
+}
+
+void loop() {
+  server.handleClient();
+  if (currentMode == MODE_AP) dnsServer.processNextRequest();
+
+  handleButton();
+  handleWiFi();
+
+  unsigned long now = millis();
+
+  // 讀感測器
+  if (now - lastSensorUpdate >= SENSOR_INTERVAL) {
+    lastSensorUpdate = now;
+
+    float newTemp = dht.readTemperature();
+    float newHumi = dht.readHumidity();
+    if (!isnan(newTemp)) temp = newTemp;
+    if (!isnan(newHumi)) humidity = newHumi;
+
+    sensors_event_t event;
+    bmp.getEvent(&event);
+    if (event.pressure) pressure = event.pressure;
+
+    float newLux = lightMeter.readLightLevel();
+    if (newLux >= 0) lux = newLux;   // 讀取失敗時會回傳負數
+
+    // AP 連線人數有變化時才印出來（避免洗版）
+    static int lastAPCount = -1;
+    if (currentMode == MODE_AP) {
+      int c = getAPClientCount();
+      if (c != lastAPCount) {
+        lastAPCount = c;
+        Serial.printf("AP 連線人數：%d\n", c);
+        if (c > 0) listAPClients();
+      }
+    }
+  }
+
+  // 警報剛發生 → 馬上跳到警報畫面；警報解除 → 離開警報畫面
+  bool alertNow = isAlert();
+  if (alertNow && !lastAlert) {
+    Serial.println("⚠️ 警報：溫濕度超出範圍");
+    showingAlert = true;
+    lastPageSwitch = now;
+    manualHoldUntil = now;
+    oledDirty = true;
+  } else if (!alertNow && showingAlert) {
+    showingAlert = false;
+    oledDirty = true;
+  }
+  lastAlert = alertNow;
+
+  // 每分鐘上傳一筆到 Firebase（只在連上 Wi-Fi 時）
+  if (firebaseConfigured() && currentMode == MODE_STA && WiFi.status() == WL_CONNECTED &&
+      (long)(now - nextUploadAt) >= 0) {
+    firebaseUpload();
+    now = millis();
+  }
+
+  // 自動換頁（手動按過後暫停一段時間）
+  // 警報中會輪流顯示：警報畫面 → 一般頁面 → 警報畫面 → 下一頁 ...
+  if (now - lastPageSwitch >= PAGE_INTERVAL && (long)(now - manualHoldUntil) >= 0) {
+    if (alertNow && !showingAlert) {
+      showingAlert = true;
+      lastPageSwitch = now;
+      oledDirty = true;
+    } else {
+      showingAlert = false;
+      nextPage();
+    }
+  }
+
+  // 重畫 OLED
+  bool toastShowing = (long)(now - toastUntil) < 0;
+  if (restartAt == 0 && !toastShowing && (oledDirty || now - lastOLEDUpdate >= OLED_INTERVAL)) {
+    updateOLED();
+    lastOLEDUpdate = now;
+    oledDirty = false;
+  }
+
+  // 排定的重新開機
+  if (restartAt != 0 && (long)(millis() - restartAt) >= 0) {
+    ESP.restart();
+  }
+}
