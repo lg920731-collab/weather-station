@@ -4,6 +4,7 @@
 //  顯示：0.96" SSD1306 OLED（分頁顯示，FLASH 鍵切換）
 //  網路：STA 連家用 Wi-Fi，連不上自動開 AP 熱點，可從網頁設定 Wi-Fi
 //  雲端：每分鐘上傳一筆資料到 Firebase Realtime Database
+//        沒網路時先存在快閃記憶體，連上網後自動補傳
 // =====================================================================
 
 #include <Arduino.h>
@@ -121,6 +122,22 @@ const unsigned long FB_TOKEN_LIFETIME = 50UL * 60 * 1000;  // 50 分鐘就重新
 unsigned long nextUploadAt = 10000;      // 開機約 10 秒後先上傳第一筆
 unsigned long uploadCount = 0;           // 開機後成功上傳幾筆
 String uploadError = "";                 // 最近一次失敗的原因
+
+// ==== 離線暫存（斷線時先存起來，恢復連線後補傳）====
+// 每一行一筆：E,<epoch 秒>,溫度,濕度,氣壓,光照   （已對時，記真實時間）
+//            M,<millis>,溫度,濕度,氣壓,光照     （還沒對時，記開機後的毫秒數，之後再換算）
+// 補傳時不改寫大檔案，只在 /buffer.pos 記錄「已經送到第幾個 byte」，全部送完才刪檔
+// → 就算暫存了一個月的資料，補傳也不會讓板子卡住
+const char* BUF_FILE = "/buffer.csv";
+const char* BUF_POS  = "/buffer.pos";
+const size_t BUF_MAX_BYTES = 1500UL * 1024; // 最多約 1.5MB ≈ 4 萬多筆 ≈ 一個月（每分鐘一筆）
+size_t bufferPos = 0;                       // 下一筆要補傳的資料在檔案中的位置
+int staleMarkers = 0;                       // 檔案裡還有幾個「開機標記 B」；標記之前的 M 資料是上次開機的，時間無法換算
+const int FLUSH_BATCH = 10;                 // 每次補傳幾筆（ESP8266 記憶體小，分批送）
+const int FLUSH_BATCHES_PER_CYCLE = 3;      // 每分鐘最多補傳 3 批 = 30 筆
+unsigned long bufferedCount = 0;            // 檔案裡還有幾筆
+unsigned long bufferDropped = 0;            // 檔案滿了被丟掉的筆數
+unsigned long backfilledCount = 0;          // 開機後補傳成功幾筆
 
 
 // =====================================================================
@@ -380,6 +397,167 @@ void handleWiFi() {
 
 
 // =====================================================================
+//  離線暫存
+// =====================================================================
+
+String numOrEmpty(float v, int digits) {
+  return isnan(v) ? String("") : String(v, digits);
+}
+
+size_t readBufferPos() {
+  if (!LittleFS.exists(BUF_POS)) return 0;
+  File f = LittleFS.open(BUF_POS, "r");
+  size_t pos = f ? (size_t)f.readStringUntil('\n').toInt() : 0;
+  if (f) f.close();
+  return pos;
+}
+
+void writeBufferPos(size_t pos) {
+  File f = LittleFS.open(BUF_POS, "w");
+  if (f) { f.println(pos); f.close(); }
+}
+
+void clearBuffer() {
+  LittleFS.remove(BUF_FILE);
+  LittleFS.remove(BUF_POS);
+  bufferPos = 0;
+  bufferedCount = 0;
+  staleMarkers = 0;
+}
+
+// 開機時：算出還有幾筆沒補傳，並在檔案尾端加一個「開機標記 B」。
+// 標記之前的 M 開頭資料是上次開機留下的（當時沒對時、millis 也歸零了），補傳時會跳過。
+// 這樣不用改寫大檔案，快閃記憶體也不會因為整理檔案而空間不足。
+void bufferInit() {
+  bufferedCount = 0;
+  staleMarkers = 0;
+  bufferPos = readBufferPos();
+  if (!LittleFS.exists(BUF_FILE)) { clearBuffer(); return; }
+
+  File in = LittleFS.open(BUF_FILE, "r");
+  if (!in) return;
+  if (bufferPos > in.size()) bufferPos = 0;
+  in.seek(bufferPos);
+  unsigned long eCount = 0, mCount = 0;
+  while (in.available()) {
+    String line = in.readStringUntil('\n');
+    line.trim();
+    if (!line.length()) continue;
+    if (line[0] == 'E') eCount++;
+    else if (line[0] == 'M') mCount++;
+    else if (line[0] == 'B') staleMarkers++;
+  }
+  in.close();
+
+  if (eCount == 0) { clearBuffer(); return; }   // 沒有可以補傳的資料，直接清掉
+  if (mCount > 0) {
+    File f = LittleFS.open(BUF_FILE, "a");
+    if (f) { f.println("B"); f.close(); staleMarkers++; }
+  }
+  bufferedCount = eCount;
+  Serial.printf("離線暫存：%lu 筆待補傳（%lu 筆上次開機前未對時的資料會略過）\n", bufferedCount, mCount);
+}
+
+// 把現在的數據存進暫存檔
+void bufferAppend() {
+  if (isnan(temp) && isnan(humidity) && isnan(pressure) && isnan(lux)) return;
+  File f = LittleFS.open(BUF_FILE, "a");
+  if (!f) return;
+  if (f.size() > BUF_MAX_BYTES) {   // 滿了：不再存，避免把快閃記憶體塞爆
+    f.close();
+    bufferDropped++;
+    return;
+  }
+  String line;
+  if (timeSynced()) line = "E," + String((unsigned long)time(nullptr));
+  else              line = "M," + String(millis());
+  line += "," + numOrEmpty(temp, 1) + "," + numOrEmpty(humidity, 0) + "," +
+          numOrEmpty(pressure, 1) + "," + numOrEmpty(lux, 0);
+  f.println(line);
+  f.close();
+  bufferedCount++;
+  Serial.printf("📦 已暫存（共 %lu 筆待補傳）：%s\n", bufferedCount, line.c_str());
+  oledDirty = true;
+}
+
+// 補傳一批暫存資料（PATCH 一次寫入多筆）。成功回傳 true
+bool bufferFlushBatch(HTTPClient& http, BearSSL::WiFiClientSecure& client) {
+  if (bufferedCount == 0) return false;
+  if (!timeSynced()) return false;   // 要先對時，才能把 M 開頭的資料換算成真實時間
+
+  File in = LittleFS.open(BUF_FILE, "r");
+  if (!in) { clearBuffer(); return false; }
+  in.seek(bufferPos);
+
+  unsigned long nowSec = (unsigned long)time(nullptr);
+  unsigned long nowMs = millis();
+  String body = "{";
+  int n = 0;
+  int markers = staleMarkers;   // 先用副本，上傳成功才更新（失敗的話下次從同一個位置重來）
+  while (n < FLUSH_BATCH && in.available()) {
+    String line = in.readStringUntil('\n');
+    line.trim();
+    if (line == "B") { if (markers > 0) markers--; continue; }   // 過了一個開機標記
+    if (line.length() < 3) continue;
+    if (line[0] == 'M' && markers > 0) continue;   // 上次開機的未對時資料，無法換算時間，略過
+
+    // 拆欄位：類型,時間,溫度,濕度,氣壓,光照
+    String f[6];
+    int start = 0;
+    for (int i = 0; i < 6; i++) {
+      int comma = line.indexOf(',', start);
+      f[i] = (comma < 0) ? line.substring(start) : line.substring(start, comma);
+      start = (comma < 0) ? line.length() : comma + 1;
+    }
+    unsigned long tsSec;
+    if (f[0] == "E") tsSec = strtoul(f[1].c_str(), nullptr, 10);
+    else             tsSec = nowSec - (nowMs - strtoul(f[1].c_str(), nullptr, 10)) / 1000;  // 用「多久以前」反推時間
+
+    if (n > 0) body += ",";
+    body += "\"b" + String(tsSec) + "_" + String(n) + "\":{\"t\":" + String(tsSec) + "000";
+    const char* names[4] = { "temp", "humi", "pres", "lux" };
+    for (int i = 0; i < 4; i++) {
+      if (f[i + 2].length()) body += String(",\"") + names[i] + "\":" + f[i + 2];
+    }
+    body += "}";
+    n++;
+  }
+  size_t nextPos = in.position();
+  bool reachedEnd = !in.available();
+  in.close();
+  body += "}";
+
+  if (n == 0) {   // 後面只剩空行
+    clearBuffer();
+    return false;
+  }
+
+  http.begin(client, String(FIREBASE_DB_URL) + "/readings.json?auth=" + fbIdToken);
+  http.addHeader("Content-Type", "application/json");
+  int code = http.PATCH(body);
+  if (code > 0) http.getString();
+  if (code != 200) {
+    Serial.printf("補傳失敗：HTTP %d\n", code);
+    return false;
+  }
+
+  // 成功：只更新「送到哪裡」，不用改寫大檔案；全部送完才刪掉
+  backfilledCount += n;
+  bufferedCount = (bufferedCount > (unsigned long)n) ? bufferedCount - n : 0;
+  staleMarkers = markers;
+  if (reachedEnd) {
+    clearBuffer();
+  } else {
+    bufferPos = nextPos;
+    writeBufferPos(bufferPos);
+  }
+  Serial.printf("⏫ 補傳 %d 筆成功，剩 %lu 筆\n", n, bufferedCount);
+  oledDirty = true;
+  return true;
+}
+
+
+// =====================================================================
 //  Firebase 上傳（用 REST API，不需要額外函式庫）
 // =====================================================================
 
@@ -451,6 +629,7 @@ void firebaseUpload() {
   // 沒登入過、或通行證快過期 → 重新登入
   if (fbIdToken.length() == 0 || now - fbTokenAt > FB_TOKEN_LIFETIME) {
     if (!firebaseSignIn(*client)) {
+      bufferAppend();   // 登入失敗，這一筆先存起來
       uploadState = UP_FAIL;
       nextUploadAt = millis() + 5UL * 60 * 1000;   // 登入失敗：5 分鐘後再試，避免被 Firebase 封鎖
       oledDirty = true;
@@ -478,6 +657,7 @@ void firebaseUpload() {
   http.addHeader("Content-Type", "application/json");
   int code = http.POST(body);
   String resp = (code > 0) ? http.getString() : "";
+  bool savedToHistory = (code == 200);   // 歷史資料已經存進去了（之後就算 latest 失敗也不用再暫存）
 
   // 2) 最新值：PUT 直接覆蓋
   if (code == 200) {
@@ -486,14 +666,21 @@ void firebaseUpload() {
     code = http.PUT(body);
     resp = (code > 0) ? http.getString() : "";
   }
-  http.end();
-
   if (code == 200) {
     uploadState = UP_OK;
     uploadCount++;
     uploadError = "";
     Serial.printf("☁ 上傳成功 #%lu：%s（剩餘記憶體 %u bytes）\n", uploadCount, body.c_str(), ESP.getFreeHeap());
-  } else {
+
+    // 有離線暫存的資料 → 趁連線還在，順便補傳幾批
+    for (int i = 0; i < FLUSH_BATCHES_PER_CYCLE && bufferedCount > 0; i++) {
+      if (!bufferFlushBatch(http, *client)) break;
+    }
+  }
+  http.end();
+
+  if (code != 200) {
+    if (!savedToHistory) bufferAppend();   // 上傳失敗，這一筆先存起來，之後補傳
     uploadState = UP_FAIL;
     if (code == 401) fbIdToken = "";   // 通行證失效，下次重新登入
     String msg = (code > 0) ? firebaseErrorMessage(resp) : HTTPClient::errorToString(code);
@@ -506,9 +693,15 @@ void firebaseUpload() {
 
 String uploadStatusText() {
   if (!firebaseConfigured()) return "未設定密碼（firebase_secrets.h）";
-  if (uploadState == UP_OK) return "正常（開機後 " + String(uploadCount) + " 筆）";
-  if (uploadState == UP_FAIL) return "失敗：" + uploadError;
-  return "等待中";
+  String s;
+  if (currentMode != MODE_STA || WiFi.status() != WL_CONNECTED) s = "離線暫存中";
+  else if (uploadState == UP_OK) s = "正常（開機後 " + String(uploadCount) + " 筆）";
+  else if (uploadState == UP_FAIL) s = "失敗：" + uploadError;
+  else s = "等待中";
+  if (bufferedCount > 0) s += "，" + String(bufferedCount) + " 筆待補傳";
+  if (backfilledCount > 0) s += "，已補傳 " + String(backfilledCount) + " 筆";
+  if (bufferDropped > 0) s += "，暫存已滿丟棄 " + String(bufferDropped) + " 筆";
+  return s;
 }
 
 
@@ -696,6 +889,7 @@ void handleData() {
   doc["location"] = locationInfo;
   doc["alert"] = isAlert();
   doc["cloud"] = uploadStatusText();
+  doc["buffered"] = bufferedCount;
 
   String output;
   serializeJson(doc, output);
@@ -885,6 +1079,10 @@ void drawPageNetwork() {
     drawValueLine(ROW1_Y, "Lost", (millis() - disconnectedSince) / 1000, 0, "s", false);
     display.setCursor(0, 46);
     display.print("AP opens after 120s");
+    if (bufferedCount > 0) {
+      display.setCursor(0, 55);
+      display.print("Buffered: "); display.print(bufferedCount); display.print(" rec");
+    }
   }
   else if (currentMode == MODE_AP) {
     drawSubline(String("SSID ") + WIFI_AP_SSID);
@@ -892,7 +1090,8 @@ void drawPageNetwork() {
     display.print("Pass "); display.print(WIFI_AP_PASS);
     display.setCursor(0, 28);
     display.print("IP   "); display.print(WiFi.softAPIP());
-    drawValueLine(ROW2_Y, "User", getAPClientCount(), 0, "", true);
+    if (bufferedCount > 0) drawValueLine(ROW2_Y, "Buf", bufferedCount, 0, "rec", true);   // 暫存了幾筆
+    else drawValueLine(ROW2_Y, "User", getAPClientCount(), 0, "", true);
   }
   else {
     drawSubline(manualOffline ? "Manual offline" : "AP failed to start");
@@ -901,9 +1100,13 @@ void drawPageNetwork() {
     display.print("WiFi OFF");
     display.setTextSize(1);
     display.setCursor(0, 46);
-    display.print("Double-click FLASH");
+    if (bufferedCount > 0) {
+      display.print("Buffered: "); display.print(bufferedCount); display.print(" rec");
+    } else {
+      display.print("Double-click FLASH");
+    }
     display.setCursor(0, 55);
-    display.print(manualOffline ? "to go online" : "to retry");
+    display.print(manualOffline ? "2x FLASH: go online" : "2x FLASH: retry");
   }
 }
 
@@ -1077,6 +1280,7 @@ void setup() {
   // 檔案系統（存 Wi-Fi 設定用，第一次會自動格式化）
   if (!LittleFS.begin()) Serial.println(F("LittleFS 掛載失敗"));
   loadWiFiConfig();
+  bufferInit();
 
   // Wi-Fi
   WiFi.persistent(false);       // 不讓 SDK 一直寫 flash
@@ -1156,10 +1360,14 @@ void loop() {
   }
   lastAlert = alertNow;
 
-  // 每分鐘上傳一筆到 Firebase（只在連上 Wi-Fi 時）
-  if (firebaseConfigured() && currentMode == MODE_STA && WiFi.status() == WL_CONNECTED &&
-      (long)(now - nextUploadAt) >= 0) {
-    firebaseUpload();
+  // 每分鐘一筆：有網路就上傳到 Firebase，沒網路就先存進暫存檔
+  if (firebaseConfigured() && (long)(now - nextUploadAt) >= 0) {
+    if (currentMode == MODE_STA && WiFi.status() == WL_CONNECTED) {
+      firebaseUpload();
+    } else {
+      bufferAppend();
+      nextUploadAt = now + UPLOAD_INTERVAL_MS;
+    }
     now = millis();
   }
 
