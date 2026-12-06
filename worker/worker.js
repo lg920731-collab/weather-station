@@ -131,8 +131,14 @@ async function handleAsk(request, env, cors) {
 
 使用者的問題：「${question}」
 請根據上面的數據回答，3～5 句話以內。如果問題和室內環境、天氣、居家生活無關，請禮貌地說明你只能回答環境相關的問題。`;
-  const { text: answer, model } = await askGemini(env, prompt);
-  return json({ answer, model, data: ctx.latest }, 200, cors);
+  try {
+    const { text: answer, model } = await askGemini(env, prompt);
+    return json({ answer, model, source: "ai", data: ctx.latest }, 200, cors);
+  } catch (err) {
+    // AI 失敗時不讓網頁空等：回傳規則判斷的建議，並說明原因
+    const answer = `AI 暫時無法回答（${String(err.message || err)}）。` + ruleBasedAdvice(ctx.latest);
+    return json({ answer, model: null, source: "rule", data: ctx.latest }, 200, cors);
+  }
 }
 
 // ---------- 讀 Firebase：最新值 + 過去 24 小時統計 ----------
@@ -194,10 +200,12 @@ async function askGemini(env, prompt) {
     .filter((m, i, arr) => m && arr.indexOf(m) === i);
   let lastError = null;
 
+  const deadline = Date.now() + 22000;   // 整體最多等 22 秒，超過就放棄（網頁那邊 30 秒會逾時）
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (Date.now() > deadline) throw lastError || new Error("AI 回應逾時，請再問一次");
       try {
-        const text = await callGemini(env, model, prompt);
+        const text = await callGemini(env, model, prompt, Math.min(15000, deadline - Date.now()));
         return { text, model };
       } catch (err) {
         lastError = err;
@@ -209,17 +217,30 @@ async function askGemini(env, prompt) {
   throw lastError || new Error("AI 暫時無法使用");
 }
 
-async function callGemini(env, model, prompt) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.6, maxOutputTokens: 2048 },
-    }),
-  });
+async function callGemini(env, model, prompt, timeoutMs = 15000, noThinkingCfg = false) {
+  const generationConfig = { temperature: 0.6, maxOutputTokens: 2048 };
+  // 關掉「思考」：新版 flash 模型預設會先想很久才回答，這裡的短問題不需要
+  if (!noThinkingCfg) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  let res;
+  try {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig,
+      }),
+      signal: AbortSignal.timeout(Math.max(1000, timeoutMs)),   // 卡住太久就中斷，改試下一次
+    });
+  } catch (e) {
+    throw Object.assign(new Error("AI 回應逾時，請再問一次"), { retryable: true });
+  }
   const data = await res.json().catch(() => ({}));
+  // 有些模型不接受 thinkingConfig，遇到就拿掉再送一次
+  if (res.status === 400 && !noThinkingCfg && /think/i.test(data?.error?.message || "")) {
+    return callGemini(env, model, prompt, timeoutMs, true);
+  }
   if (!res.ok) {
     const msg = data?.error?.message || res.statusText;
     const err = new Error(

@@ -159,7 +159,7 @@
   <header>
     <div>
       <h1>🌤️ 環境監測站</h1>
-      <div class="sub">ESP8266 + DHT11 / BMP180 / BH1750</div>
+      <div class="sub">ESP8266 + DHT11 / BMP180 / BH1750　·　<a href="map.html" style="color: var(--humi); text-decoration: none;">🗺️ 微氣候地圖</a></div>
     </div>
     <div id="status" class="status"><span class="dot"></span><span id="statusText">連線中…</span></div>
   </header>
@@ -621,7 +621,7 @@
     box.classList.add("loading");
     if (!box.dataset.loaded) box.textContent = "AI 正在分析目前的環境…";
     try {
-      const res = await fetch(AI_URL + "/advice");
+      const res = await fetch(AI_URL + "/advice", { signal: AbortSignal.timeout(30000) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "HTTP " + res.status);
       box.textContent = d.advice;
@@ -661,13 +661,16 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question }),
+        signal: AbortSignal.timeout(30000),   // 30 秒沒回應就放棄，不會一直轉圈
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "HTTP " + res.status);
       a.textContent = d.answer;
       box.classList.remove("loading");
     } catch (err) {
-      a.textContent = "抱歉，" + err.message;
+      a.textContent = err.name === "TimeoutError" || err.name === "AbortError"
+        ? "抱歉，AI 回應太久了，請再問一次。"
+        : "抱歉，" + err.message;
       box.classList.remove("loading");
       box.classList.add("error");
     } finally {
