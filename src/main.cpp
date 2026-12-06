@@ -99,6 +99,7 @@ unsigned long apRetryStart = 0;
 unsigned long lastAPRetry = 0;
 unsigned long restartAt = 0;          // 排定重新開機的時間（0 = 不重開）
 bool manualOffline = false;           // 是否是使用者雙擊 FLASH 手動關掉 Wi-Fi
+bool manualAP = false;                // 是否是使用者三擊 FLASH 手動切到 AP（此時不自動連回 Wi-Fi）
 
 String locationInfo = "-";
 
@@ -328,6 +329,7 @@ void goOffline() {
 // 從手動 Offline 恢復連線（和開機流程一樣：先連 Wi-Fi，失敗就開 AP）
 void goOnline() {
   manualOffline = false;
+  manualAP = false;
   WiFi.forceSleepWake();
   delay(1);
   Serial.println("手動切換：恢復連線");
@@ -344,6 +346,38 @@ void goOnline() {
 void toggleOffline() {
   if (currentMode == MODE_OFFLINE) goOnline();
   else goOffline();
+}
+
+// 三擊 FLASH：AP 模式 ↔ Wi-Fi 模式
+//  - 在 AP 模式：馬上去連 Wi-Fi（不用等每分鐘一次的自動重試），連不上就回到 AP
+//  - 在 Wi-Fi 模式：切到 AP 模式（方便用手機改設定），而且不會自己跑回 Wi-Fi，直到再三擊
+//  - 在 Offline：跟雙擊一樣，恢復連線
+void toggleWiFiAP() {
+  if (currentMode == MODE_OFFLINE) { goOnline(); return; }
+
+  if (currentMode == MODE_AP) {
+    Serial.println("三擊：AP → 連接 Wi-Fi");
+    manualAP = false;
+    apRetrying = false;
+    stopAPMode();
+    showMessage("Connecting WiFi...", staSSID);
+    if (connectSTA(STA_CONNECT_TIMEOUT)) {
+      onSTAConnected();
+    } else {
+      Serial.println("連不上 Wi-Fi，回到 AP 模式");
+      startAPMode();
+      showMessage("WiFi not found", "Back to AP mode");
+      toastUntil = millis() + TOAST_TIME;
+    }
+  } else {   // MODE_STA（已連線或重連中）
+    Serial.println("三擊：Wi-Fi → AP 模式（手動）");
+    WiFi.disconnect();
+    startAPMode();
+    manualAP = true;
+    showMessage("AP mode (manual)", "3x FLASH: back to WiFi");
+    toastUntil = millis() + TOAST_TIME;
+  }
+  oledDirty = true;
 }
 
 // 每次 loop 都會呼叫：處理斷線重連、AP 模式下自動連回
@@ -373,7 +407,7 @@ void handleWiFi() {
   else if (currentMode == MODE_AP) {
     if (!apRetrying) {
       // 沒有人連著 AP 時，每隔一段時間偷偷試著連回家裡的 Wi-Fi
-      if (staSSID.length() > 0 && now - lastAPRetry > AP_RETRY_INTERVAL && getAPClientCount() == 0) {
+      if (!manualAP && staSSID.length() > 0 && now - lastAPRetry > AP_RETRY_INTERVAL && getAPClientCount() == 0) {
         Serial.println("AP 模式：嘗試連回 Wi-Fi...");
         WiFi.mode(WIFI_AP_STA);
         WiFi.begin(staSSID.c_str(), staPass.c_str());
@@ -980,7 +1014,7 @@ void handleNotFound() {
 // OLED 標題列用的簡短模式名稱
 const char* modeShort() {
   if (currentMode == MODE_STA) return (WiFi.status() == WL_CONNECTED) ? "Online" : "Reconnect";
-  if (currentMode == MODE_AP) return apRetrying ? "AP (retry)" : "AP";
+  if (currentMode == MODE_AP) return manualAP ? "AP (manual)" : (apRetrying ? "AP (retry)" : "AP");
   return "Offline";
 }
 
@@ -1206,7 +1240,7 @@ void nextPage() {
 
 
 // =====================================================================
-//  FLASH 按鈕：單擊換頁、雙擊切換 Offline/Online、長按 3 秒清除 Wi-Fi 設定
+//  FLASH 按鈕：單擊換頁、雙擊切換 Offline/Online、三擊切換 AP/Wi-Fi、長按 3 秒清除 Wi-Fi 設定
 // =====================================================================
 
 void handleButton() {
@@ -1231,24 +1265,26 @@ void handleButton() {
     if (!longPressHandled && now - btnDownAt > 50) {   // 50ms 以上才算，避免彈跳
       clickCount++;
       lastReleaseAt = now;
-      if (clickCount >= 2) {                      // 雙擊：馬上執行
-        clickCount = 0;
-        toggleOffline();
-      }
     }
   }
 
-  // 單擊：要等一下確定不是雙擊，才換頁
-  if (clickCount == 1 && state == HIGH && now - lastReleaseAt > DOUBLE_CLICK_GAP) {
+  // 放開後等一下，確定沒有下一次點擊，再看總共按了幾下
+  if (clickCount > 0 && state == HIGH && now - lastReleaseAt > DOUBLE_CLICK_GAP) {
+    uint8_t clicks = clickCount;
     clickCount = 0;
-    if (showingAlert) {          // 在警報畫面時，單擊先回到一般頁面
+    if (clicks >= 3) {
+      toggleWiFiAP();              // 三擊：AP ↔ Wi-Fi
+    } else if (clicks == 2) {
+      toggleOffline();             // 雙擊：Offline ↔ Online
+    } else if (showingAlert) {     // 單擊（在警報畫面時，先回到一般頁面）
       showingAlert = false;
       lastPageSwitch = now;
       oledDirty = true;
-    } else {
+      manualHoldUntil = now + MANUAL_PAGE_HOLD;
+    } else {                       // 單擊：換頁
       nextPage();
+      manualHoldUntil = now + MANUAL_PAGE_HOLD;
     }
-    manualHoldUntil = now + MANUAL_PAGE_HOLD;
   }
 
   btnPrev = state;
