@@ -74,7 +74,7 @@ export default {
     try {
       if (url.pathname === "/advice" && request.method === "GET") return await handleAdvice(request, env, cors);
       if (url.pathname === "/ask" && request.method === "POST") return await handleAsk(request, env, cors);
-      if (url.pathname === "/") return json({ ok: true, endpoints: ["GET /advice", "POST /ask"] }, 200, cors);
+      if (url.pathname === "/") return json({ ok: true, version: "12/06-timeout", endpoints: ["GET /advice", "POST /ask"] }, 200, cors);
       return json({ error: "找不到這個路徑" }, 404, cors);
     } catch (err) {
       return json({ error: String(err.message || err) }, 500, cors);
@@ -92,7 +92,9 @@ async function handleAdvice(request, env, cors) {
     return json({ ...body, cached: true }, 200, cors);
   }
 
+  const tStart = Date.now();
   const ctx = await loadContext();
+  const firebaseMs = loadContext.lastMs;
   const prompt = `${describe(ctx)}
 
 請用 2～4 句話，總結目前室內環境狀況，並給出最重要的建議。`;
@@ -105,7 +107,8 @@ async function handleAdvice(request, env, cors) {
     note = String(err.message || err);
   }
 
-  const body = { advice, source, model, note, data: ctx.latest, generatedAt: Date.now() };
+  const timing = { firebaseMs, totalMs: Date.now() - tStart };   // 讓你看出慢在哪一段
+  const body = { advice, source, model, note, timing, data: ctx.latest, generatedAt: Date.now() };
   if (source === "ai") {   // 只快取 AI 的回答；規則判斷的結果下次會再試 AI
     const res = new Response(JSON.stringify(body), {
       headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${ADVICE_CACHE_SECONDS}` },
@@ -142,14 +145,25 @@ async function handleAsk(request, env, cors) {
 }
 
 // ---------- 讀 Firebase：最新值 + 過去 24 小時統計 ----------
+// 有時間上限的 fetch：超過就放棄，回傳 null（不讓整個請求卡住）
+async function fetchJSON(url, ms = 8000) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(ms) });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function loadContext() {
-  const since = Date.now() - 24 * 3600 * 1000;
-  const [latestRes, histRes] = await Promise.all([
-    fetch(`${DB_URL}/latest.json`),
-    fetch(`${DB_URL}/readings.json?orderBy=%22t%22&startAt=${since}`),
+  const t0 = Date.now();
+  const since = t0 - 24 * 3600 * 1000;
+  const [latest, hist] = await Promise.all([
+    fetchJSON(`${DB_URL}/latest.json`),
+    fetchJSON(`${DB_URL}/readings.json?orderBy=%22t%22&startAt=${since}`),
   ]);
-  const latest = latestRes.ok ? await latestRes.json() : null;
-  const rows = histRes.ok ? Object.values((await histRes.json()) || {}) : [];
+  const rows = Object.values(hist || {});
+  loadContext.lastMs = Date.now() - t0;   // 讀 Firebase 花了多久（除錯用）
 
   const stats = {};
   for (const key of ["temp", "humi", "pres", "lux"]) {
