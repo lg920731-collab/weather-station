@@ -159,7 +159,7 @@
   <header>
     <div>
       <h1>🌤️ 環境監測站</h1>
-      <div class="sub">ESP8266 + DHT11 / BMP180 / BH1750　·　<a href="map.html" style="color: var(--humi); text-decoration: none;">🗺️ 微氣候地圖</a></div>
+      <div class="sub">ESP8266 + DHT11 / BMP180 / BH1750</div>
     </div>
     <div id="status" class="status"><span class="dot"></span><span id="statusText">連線中…</span></div>
   </header>
@@ -633,7 +633,10 @@
       const when = new Date(d.generatedAt).toLocaleTimeString("zh-TW", { hour12: false, hour: "2-digit", minute: "2-digit" });
       $("adviceTime").textContent = `分析時間 ${when}${d.cached ? "（10 分鐘內的結果）" : ""}`;
     } catch (err) {
-      if (!box.dataset.loaded) box.textContent = "暫時無法取得 AI 建議：" + err.message;
+      const slow = err.name === "TimeoutError" || err.name === "AbortError";
+      if (!box.dataset.loaded) box.textContent = slow
+        ? "AI 回應太久了，請稍後按「重新分析」。"
+        : "暫時無法取得 AI 建議：" + err.message;
     } finally {
       box.classList.remove("loading");
       btn.disabled = false;
