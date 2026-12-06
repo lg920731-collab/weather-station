@@ -23,6 +23,7 @@
 const DB_URL = "https://weather-station-5099b-default-rtdb.asia-southeast1.firebasedatabase.app";
 const DEFAULT_MODEL = "gemini-flash-latest";
 const FALLBACK_MODELS = ["gemini-flash-lite-latest"];   // 主要模型忙線時改用這些
+const WORKERS_AI_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"];   // Gemini 不能用時的備援
 const ADVICE_CACHE_SECONDS = 600;           // 建議 10 分鐘才重新問一次 AI，節省免費額度
 const MAX_QUESTION_LENGTH = 200;
 
@@ -74,7 +75,7 @@ export default {
     try {
       if (url.pathname === "/advice" && request.method === "GET") return await handleAdvice(request, env, cors);
       if (url.pathname === "/ask" && request.method === "POST") return await handleAsk(request, env, cors);
-      if (url.pathname === "/") return json({ ok: true, version: "12/06-timeout", endpoints: ["GET /advice", "POST /ask"] }, 200, cors);
+      if (url.pathname === "/") return json({ ok: true, version: "12/06-workersai", endpoints: ["GET /advice", "POST /ask"] }, 200, cors);
       return json({ error: "找不到這個路徑" }, 404, cors);
     } catch (err) {
       return json({ error: String(err.message || err) }, 500, cors);
@@ -214,17 +215,37 @@ async function askGemini(env, prompt) {
     .filter((m, i, arr) => m && arr.indexOf(m) === i);
   let lastError = null;
 
-  const deadline = Date.now() + 22000;   // 整體最多等 22 秒，超過就放棄（網頁那邊 30 秒會逾時）
-  for (const model of models) {
+  const deadline = Date.now() + 16000;   // Gemini 最多等 16 秒，留時間給備援（網頁那邊 30 秒會逾時）
+  gemini: for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (Date.now() > deadline) throw lastError || new Error("AI 回應逾時，請再問一次");
+      if (Date.now() > deadline) break gemini;   // Gemini 花太久了，改試 Workers AI
       try {
         const text = await callGemini(env, model, prompt, Math.min(15000, deadline - Date.now()));
         return { text, model };
       } catch (err) {
         lastError = err;
+        if (/location is not supported/i.test(err.message)) break gemini;   // 地區被擋，換哪個 Gemini 模型都一樣
         if (!err.retryable) break;              // 金鑰錯誤之類的問題，重試也沒用，直接換下一個
         if (attempt === 0) await sleep(1200);   // 忙線：等一下再試一次
+      }
+    }
+  }
+  // Gemini 都失敗（例如 Cloudflare 把請求從香港機房送出，Google 會回「地區不支援」）
+  // → 改用 Cloudflare 自己的 Workers AI，不受地區限制（需在 Worker 設定加上名為 AI 的 Workers AI 綁定）
+  if (env.AI) {
+    for (const model of WORKERS_AI_MODELS) {
+      try {
+        const out = await env.AI.run(model, {
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT + "\n請一律使用繁體中文（台灣用語）回答。" },
+            { role: "user", content: prompt },
+          ],
+          max_tokens: 600,
+        });
+        const text = String(out?.response || "").trim();
+        if (text) return { text, model: "workers-ai/" + model.split("/").pop() };
+      } catch (err) {
+        lastError = err;
       }
     }
   }
