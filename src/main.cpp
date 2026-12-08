@@ -40,7 +40,7 @@ extern "C" {
 #define FIREBASE_PASSWORD_PLACEHOLDER "請填入裝置帳號密碼"
 
 // ==== 腳位 ====
-#define DHTPIN     2   // D4
+#define DHTPIN     14  // D5（原本 D4 會讓板子上的藍色 LED 跟著閃）
 #define DHTTYPE    DHT11
 #define BUTTON_PIN 0   // D3 = 板子上的 FLASH 按鈕（按下為 LOW）
 
@@ -1299,6 +1299,8 @@ void setup() {
   Serial.begin(115200);
   Serial.println();
   pinMode(BUTTON_PIN, INPUT_PULLUP);
+  pinMode(2, OUTPUT);          // GPIO2 = 模組上的藍色 LED（低電位亮）
+  digitalWrite(2, HIGH);       // 保持熄滅
 
   // OLED
   if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
