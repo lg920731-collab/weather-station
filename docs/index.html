@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>環境監測站</title>
   <meta name="theme-color" content="#0f172a">
+  <!-- PWA：讓網站可以「加入主畫面」，像 App 一樣全螢幕打開 -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="氣象站">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <style>
     :root {
       --bg: #f4f6f9;
@@ -296,6 +304,7 @@
 
   function render() {
     if (!latest) return;
+    try { localStorage.setItem("lastLatest", JSON.stringify(latest)); } catch {}   // 記住最後一筆，沒網路時還能顯示
     $("temp").textContent = fmt(latest.temp, 1);
     $("humi").textContent = fmt(latest.humi, 0);
     $("pres").textContent = fmt(latest.pres, 1);
@@ -338,7 +347,10 @@
     const offline = age > OFFLINE_AFTER_MS;
     status.classList.toggle("live", !offline);
     status.classList.toggle("offline", offline);
-    $("statusText").textContent = offline ? `裝置離線（${timeAgo(age)}）` : "即時";
+    $("statusText").textContent = !navigator.onLine
+      ? "手機沒有網路，顯示最後一筆數據"
+      : offline ? `裝置離線（${timeAgo(age)}）` : "即時";
+    if (!navigator.onLine) { status.classList.remove("live"); status.classList.add("offline"); }
   }
 
   // ===== 讀取資料 =====
@@ -372,6 +384,15 @@
       $("statusText").textContent = "無法連線到資料庫";
     }
   }
+
+  // 先顯示上次記住的數據（App 打開瞬間就有畫面，沒網路也看得到）
+  try {
+    const saved = JSON.parse(localStorage.getItem("lastLatest") || "null");
+    if (saved && !latest) { latest = saved; render(); }
+  } catch {}
+  // 手機網路斷掉 / 恢復時更新狀態
+  window.addEventListener("offline", renderTime);
+  window.addEventListener("online", () => { renderTime(); pollOnce(); });
 
   if ("EventSource" in window) connectStream();
   else { pollOnce(); setInterval(pollOnce, 30000); }
@@ -695,6 +716,13 @@
 
   loadAdvice();
   setInterval(loadAdvice, 10 * 60 * 1000);   // 每 10 分鐘自動更新建議
+
+  // ===== PWA：註冊 Service Worker（讓 App 可以安裝、離線打開）=====
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch((err) => console.warn("Service Worker 註冊失敗", err));
+    });
+  }
 </script>
 </body>
 </html>
