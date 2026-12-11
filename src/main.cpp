@@ -60,7 +60,8 @@ const unsigned long TOAST_TIME          = 1500;    // 提示訊息在 OLED 上�
 const unsigned long STA_CONNECT_TIMEOUT = 8000;    // 開機時連 Wi-Fi 最多等多久
 const unsigned long STA_GIVEUP_TIME     = 120000;  // STA 斷線超過這麼久 → 改開 AP
 const unsigned long AP_RETRY_INTERVAL   = 60000;   // AP 模式下，多久嘗試連回 Wi-Fi 一次
-const unsigned long AP_RETRY_TIMEOUT    = 15000;   // 每次嘗試連回最多等多久
+const unsigned long AP_RETRY_TIMEOUT    = 20000;   // 每次嘗試連回最多等多久（訊號弱時需要久一點）
+const unsigned long STA_SWITCH_TIME     = 30000;   // 斷線 30 秒後，掃描看看附近有沒有其他認識的 Wi-Fi
 
 // ==== OLED ====
 #define SCREEN_WIDTH  128
@@ -98,6 +99,9 @@ const char* CLOUD_WIFI_FILE = "/cloudwifi.json";   // 從網站同步下來的 W
 const unsigned long WIFI_SYNC_INTERVAL = 10UL * 60 * 1000;   // 每 10 分鐘向網站拿一次清單
 unsigned long lastWifiSync = 0;
 bool wifiSyncedOnce = false;
+String lastTrySSID;        // 上一次嘗試連的 Wi-Fi
+String lastFailReason;     // 上一次失敗的原因（OLED 上顯示）
+bool switchTried = false;  // 這次斷線是否已經掃描換過網路
 
 unsigned long disconnectedSince = 0;  // STA 斷線的時間點（0 = 沒斷線）
 bool apRetrying = false;              // AP 模式下是否正在嘗試連回 Wi-Fi
@@ -224,7 +228,7 @@ void loadWiFiConfig() {
 
 // 從網站同步下來的清單 + 自己記住的那組，挑「現在掃得到、訊號最強」的來連
 // 清單是空的就不掃描，維持原本的行為
-void pickBestNetwork() {
+void pickBestNetwork(const String& skip = "") {
   if (!LittleFS.exists(CLOUD_WIFI_FILE)) { staSSID = homeSSID; staPass = homePass; return; }
   File f = LittleFS.open(CLOUD_WIFI_FILE, "r");
   if (!f) return;
@@ -237,10 +241,13 @@ void pickBestNetwork() {
   int n = WiFi.scanNetworks();
   String bestS = homeSSID, bestP = homePass;
   int bestRSSI = -1000;
+  // 先跳過剛剛失敗的那個；如果附近只認得它，再回頭試它
+  for (int round = 0; round < 2 && bestRSSI == -1000; round++)
   for (int i = 0; i < n; i++) {
     String found = WiFi.SSID(i);
     int rssi = WiFi.RSSI(i);
     if (rssi <= bestRSSI) continue;
+    if (round == 0 && skip.length() && found == skip) continue;
     if (homeSSID.length() && found == homeSSID) { bestS = homeSSID; bestP = homePass; bestRSSI = rssi; continue; }
     for (JsonObject w : list.as<JsonArray>()) {
       if (found == w["s"].as<String>()) { bestS = found; bestP = w["p"].as<String>(); bestRSSI = rssi; break; }
@@ -439,6 +446,16 @@ void toggleWiFiAP() {
   oledDirty = true;
 }
 
+// 連線失敗的原因（給 OLED 和序列埠看）
+String wifiFailReason() {
+  switch (WiFi.status()) {
+    case WL_WRONG_PASSWORD: return "Wrong password";
+    case WL_NO_SSID_AVAIL:  return "Not found";
+    case WL_CONNECT_FAILED: return "Connect failed";
+    default:                return WiFi.RSSI() < -82 ? "Weak signal" : "Timeout";
+  }
+}
+
 // 每次 loop 都會呼叫：處理斷線重連、AP 模式下自動連回
 void handleWiFi() {
   unsigned long now = millis();
@@ -448,6 +465,8 @@ void handleWiFi() {
       if (disconnectedSince != 0) {
         Serial.println("Wi-Fi 已重新連上！");
         disconnectedSince = 0;
+        switchTried = false;
+        lastFailReason = "";
         if (locationInfo == "-") getLocationFromIP();
         oledDirty = true;
       }
@@ -457,8 +476,21 @@ void handleWiFi() {
         disconnectedSince = now;
         Serial.println("Wi-Fi 斷線，自動重連中...");
         oledDirty = true;
+      } else if (!switchTried && now - disconnectedSince > STA_SWITCH_TIME) {
+        // 原本的 Wi-Fi 30 秒都沒回來（可能人已經離開了）→ 看看附近有沒有其他認識的
+        switchTried = true;
+        String before = staSSID;
+        pickBestNetwork(before);
+        if (staSSID != before) {
+          Serial.printf("改連 %s\n", staSSID.c_str());
+          WiFi.disconnect();
+          WiFi.begin(staSSID.c_str(), staPass.c_str());
+          oledDirty = true;
+        }
       } else if (now - disconnectedSince > STA_GIVEUP_TIME) {
-        Serial.println("重連太久都失敗，改開 AP 模式");
+        lastTrySSID = staSSID;
+        lastFailReason = wifiFailReason();
+        Serial.printf("重連太久都失敗（%s：%s），改開 AP 模式\n", staSSID.c_str(), lastFailReason.c_str());
         startAPMode();
       }
     }
@@ -469,19 +501,24 @@ void handleWiFi() {
       if (!manualAP && now - lastAPRetry > AP_RETRY_INTERVAL && getAPClientCount() == 0) {
         Serial.println("AP 模式：嘗試連回 Wi-Fi...");
         WiFi.mode(WIFI_AP_STA);
-        pickBestNetwork();   // 換了地方也能找到清單裡的 Wi-Fi
+        pickBestNetwork(lastFailReason.length() ? lastTrySSID : "");   // 上次失敗的先跳過，輪流試
         if (staSSID.length() == 0) { lastAPRetry = now; return; }
+        lastTrySSID = staSSID;
+        Serial.printf("試著連 %s\n", staSSID.c_str());
         WiFi.begin(staSSID.c_str(), staPass.c_str());
         apRetrying = true;
         apRetryStart = now;
       }
     } else if (WiFi.status() == WL_CONNECTED) {
       apRetrying = false;
+      lastFailReason = "";
       stopAPMode();
       WiFi.mode(WIFI_STA);
       onSTAConnected();
-    } else if (now - apRetryStart > AP_RETRY_TIMEOUT) {
-      Serial.println("還是連不上，繼續維持 AP 模式");
+    } else if (now - apRetryStart > AP_RETRY_TIMEOUT || WiFi.status() == WL_WRONG_PASSWORD) {
+      lastFailReason = wifiFailReason();
+      Serial.printf("連不上 %s（%s），繼續維持 AP 模式\n", lastTrySSID.c_str(), lastFailReason.c_str());
+      oledDirty = true;
       WiFi.disconnect();
       WiFi.mode(WIFI_AP);
       apRetrying = false;
@@ -1252,7 +1289,7 @@ void drawPageNetwork() {
     drawSubline("To " + staSSID);
     drawValueLine(ROW1_Y, "Lost", (millis() - disconnectedSince) / 1000, 0, "s", false);
     display.setCursor(0, 46);
-    display.print("AP opens after 120s");
+    display.print(switchTried ? "Looking for others" : "AP opens after 120s");
     if (bufferedCount > 0) {
       display.setCursor(0, 55);
       display.print("Buffered: "); display.print(bufferedCount); display.print(" rec");
@@ -1264,7 +1301,17 @@ void drawPageNetwork() {
     display.print("Pass "); display.print(WIFI_AP_PASS);
     display.setCursor(0, 28);
     display.print("IP   "); display.print(WiFi.softAPIP());
-    if (bufferedCount > 0) drawValueLine(ROW2_Y, "Buf", bufferedCount, 0, "rec", true);   // 暫存了幾筆
+    if (lastTrySSID.length()) {
+      // 最後一次試著連哪個 Wi-Fi、為什麼失敗（例如密碼錯、訊號太弱）
+      display.setCursor(0, 40);
+      display.print(apRetrying ? "Trying " : "Tried ");
+      display.print(lastTrySSID.substring(0, apRetrying ? 14 : 15));
+      display.setCursor(0, 50);
+      if (apRetrying) display.print("...");
+      else display.print(lastFailReason.length() ? lastFailReason : String("-"));
+      if (bufferedCount > 0) { display.print("  Buf "); display.print(bufferedCount); }
+    }
+    else if (bufferedCount > 0) drawValueLine(ROW2_Y, "Buf", bufferedCount, 0, "rec", true);   // 暫存了幾筆
     else drawValueLine(ROW2_Y, "User", getAPClientCount(), 0, "", true);
   }
   else {
