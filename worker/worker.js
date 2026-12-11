@@ -1,11 +1,13 @@
 // =====================================================================
 //  環境監測站 AI 後端（Cloudflare Worker）
 //
-//  GET  /advice      → 依照最新感測數據，產生一段環境建議（快取 10 分鐘）
-//  POST /ask         → 使用者提問，例如「現在適合曬衣服嗎？」
-//  每 5 分鐘（Cron）  → 檢查數據，超標、恢復、裝置離線時推播到 Telegram
-//  每天 08:00（Cron） → 推播過去 24 小時摘要
-//  POST /telegram    → Telegram 機器人（/status、/summary、/help，或直接打字問 AI）
+//  支援多台裝置：資料放在 /devices/<裝置ID>/info、latest、readings
+//
+//  GET  /advice?device=ID → 依照該裝置的最新數據，產生一段環境建議（快取 10 分鐘）
+//  POST /ask              → 使用者提問 { question, device }
+//  每分鐘（Cron）          → 產生「模擬裝置」的數據；每 5 分鐘檢查各裝置警報
+//  每天 08:00（Cron）      → 推播過去 24 小時摘要（每台裝置一則）
+//  POST /telegram         → Telegram 機器人（/status、/summary、/help，或直接打字問 AI）
 //
 //  需要在 Cloudflare 設定：
 //    GEMINI_API_KEY  （Secret，Gemini 金鑰，不會出現在網頁上）
@@ -14,13 +16,17 @@
 //    TELEGRAM_CHAT_ID  （Secret，你自己的 chat id）
 //    ALERT_KV          （KV 綁定，記住上一次的警報狀態，避免一直重複通知）
 //    TELEGRAM_WEBHOOK_SECRET（Secret，自己設的一串亂碼，確認訊息真的是 Telegram 送來的）
-//    Cron Trigger：*/5 * * * *（警報）、0 0 * * *（每日摘要，UTC 0 點 = 台灣早上 8 點）
+//    SIM_PASSWORD    （Secret，模擬裝置用的 Firebase 帳號密碼；帳號預設 simulator@weather.local，可用 SIM_EMAIL 變數改）
+//    Cron Trigger：* * * * *（每分鐘：模擬裝置 + 每 5 分鐘警報）、0 0 * * *（每日摘要，UTC 0 點 = 台灣早上 8 點）
 //
 //  AI 忙線（503）時會自動重試、換備用模型；全部失敗就改用規則判斷，
 //  網站不會因為 AI 暫時不能用而整個壞掉。
 // =====================================================================
 
 const DB_URL = "https://weather-station-5099b-default-rtdb.asia-southeast1.firebasedatabase.app";
+const FIREBASE_API_KEY = "AIzaSyBVaHBzffFfpWjp3_iv_qIYCV6fLZ9iVV8";   // 公開的網頁金鑰（和網站一樣）
+const DEFAULT_DEVICE = "station-01";                                   // 沒指定裝置時用這台
+const devUrl = (id) => `${DB_URL}/devices/${encodeURIComponent(id)}`;
 const DEFAULT_MODEL = "gemini-flash-latest";
 const FALLBACK_MODELS = ["gemini-flash-lite-latest"];   // 主要模型忙線時改用這些
 const WORKERS_AI_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"];   // Gemini 不能用時的備援
@@ -54,10 +60,16 @@ const SYSTEM_PROMPT = `你是「智慧家居環境監測站」的 AI 助理，�
 - 感測器是 DHT11，溫度誤差約 ±2°C、濕度約 ±5%，必要時可提醒是估計值`;
 
 export default {
-  // 由 Cloudflare 定時執行：每 5 分鐘檢查警報；每天一次發摘要
+  // 由 Cloudflare 定時執行：每分鐘產生模擬數據、每 5 分鐘檢查警報；每天一次發摘要
   async scheduled(event, env, ctx) {
-    const isFrequent = (event.cron || "").startsWith("*/") || (event.cron || "").startsWith("* ");
-    ctx.waitUntil(isFrequent ? checkAlerts(env) : sendDailySummary(env));
+    const cron = event.cron || "";
+    if (cron === "0 0 * * *") return ctx.waitUntil(sendDailySummary(env));
+    const minute = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
+    ctx.waitUntil(Promise.allSettled([
+      runSimulators(env),
+      // 舊設定（*/5）每次都檢查；新設定（每分鐘）每 5 分鐘檢查一次
+      cron.startsWith("*/") || minute % 5 === 0 ? checkAlerts(env) : null,
+    ]));
   },
 
   async fetch(request, env, ctx) {
@@ -75,7 +87,7 @@ export default {
     try {
       if (url.pathname === "/advice" && request.method === "GET") return await handleAdvice(request, env, cors);
       if (url.pathname === "/ask" && request.method === "POST") return await handleAsk(request, env, cors);
-      if (url.pathname === "/") return json({ ok: true, version: "12/06-workersai", endpoints: ["GET /advice", "POST /ask"] }, 200, cors);
+      if (url.pathname === "/") return json({ ok: true, version: "12/09-multidevice", endpoints: ["GET /advice", "POST /ask"] }, 200, cors);
       return json({ error: "找不到這個路徑" }, 404, cors);
     } catch (err) {
       return json({ error: String(err.message || err) }, 500, cors);
@@ -85,8 +97,9 @@ export default {
 
 // ---------- /advice：自動環境建議 ----------
 async function handleAdvice(request, env, cors) {
+  const device = cleanId(new URL(request.url).searchParams.get("device"));
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/advice-cache", request.url).toString());
+  const cacheKey = new Request(new URL("/advice-cache/" + device, request.url).toString());   // 每台裝置各自快取
   const hit = await cache.match(cacheKey);
   if (hit) {
     const body = await hit.json();
@@ -94,7 +107,7 @@ async function handleAdvice(request, env, cors) {
   }
 
   const tStart = Date.now();
-  const ctx = await loadContext();
+  const ctx = await loadContext(device);
   const firebaseMs = loadContext.lastMs;
   const prompt = `${describe(ctx)}
 
@@ -109,7 +122,7 @@ async function handleAdvice(request, env, cors) {
   }
 
   const timing = { firebaseMs, totalMs: Date.now() - tStart };   // 讓你看出慢在哪一段
-  const body = { advice, source, model, note, timing, data: ctx.latest, generatedAt: Date.now() };
+  const body = { device, advice, source, model, note, timing, data: ctx.latest, generatedAt: Date.now() };
   if (source === "ai") {   // 只快取 AI 的回答；規則判斷的結果下次會再試 AI
     const res = new Response(JSON.stringify(body), {
       headers: { "Content-Type": "application/json", "Cache-Control": `max-age=${ADVICE_CACHE_SECONDS}` },
@@ -121,16 +134,18 @@ async function handleAdvice(request, env, cors) {
 
 // ---------- /ask：使用者提問 ----------
 async function handleAsk(request, env, cors) {
-  let question = "";
+  let question = "", device = DEFAULT_DEVICE;
   try {
-    question = String((await request.json()).question || "").trim();
+    const body = await request.json();
+    question = String(body.question || "").trim();
+    device = cleanId(body.device);
   } catch {
     return json({ error: "請用 JSON 傳送 {\"question\": \"...\"}" }, 400, cors);
   }
   if (!question) return json({ error: "問題不能是空的" }, 400, cors);
   if (question.length > MAX_QUESTION_LENGTH) return json({ error: `問題太長了（最多 ${MAX_QUESTION_LENGTH} 字）` }, 400, cors);
 
-  const ctx = await loadContext();
+  const ctx = await loadContext(device);
   const prompt = `${describe(ctx)}
 
 使用者的問題：「${question}」
@@ -156,13 +171,38 @@ async function fetchJSON(url, ms = 8000) {
   }
 }
 
-async function loadContext() {
+// 裝置 ID 只允許英數和 -，避免奇怪的路徑
+function cleanId(id) {
+  const s = String(id || "").trim();
+  return /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : DEFAULT_DEVICE;
+}
+
+// 所有裝置：[{ id, info }]（shallow=true 只拿 ID，不會下載歷史資料）
+async function listDevices() {
+  const ids = Object.keys((await fetchJSON(`${DB_URL}/devices.json?shallow=true`)) || {});
+  const infos = await Promise.all(ids.map((id) => fetchJSON(`${devUrl(id)}/info.json`)));
+  return ids
+    .map((id, i) => ({ id, info: infos[i] || { name: id } }))
+    .sort((a, b) => (a.info.createdAt || 0) - (b.info.createdAt || 0));
+}
+
+const devName = (info, id) => `${info?.emoji || "📟"} ${info?.name || id}${info?.simulated ? "（模擬）" : ""}`;
+
+async function loadContext(device = DEFAULT_DEVICE) {
   const t0 = Date.now();
   const since = t0 - 24 * 3600 * 1000;
-  const [latest, hist] = await Promise.all([
-    fetchJSON(`${DB_URL}/latest.json`),
-    fetchJSON(`${DB_URL}/readings.json?orderBy=%22t%22&startAt=${since}`),
+  let [info, latest, hist] = await Promise.all([
+    fetchJSON(`${devUrl(device)}/info.json`),
+    fetchJSON(`${devUrl(device)}/latest.json`),
+    fetchJSON(`${devUrl(device)}/readings.json?orderBy=%22t%22&startAt=${since}`),
   ]);
+  // 舊資料還沒搬到 /devices/station-01 之前，先讀舊位置
+  if (!latest && device === DEFAULT_DEVICE) {
+    [latest, hist] = await Promise.all([
+      fetchJSON(`${DB_URL}/latest.json`),
+      fetchJSON(`${DB_URL}/readings.json?orderBy=%22t%22&startAt=${since}`),
+    ]);
+  }
   const rows = Object.values(hist || {});
   loadContext.lastMs = Date.now() - t0;   // 讀 Firebase 花了多久（除錯用）
 
@@ -185,19 +225,21 @@ async function loadContext() {
                   .sort((a, b) => b.t - a.t)[0];
   if (old && latest && typeof latest.pres === "number") presTrend = latest.pres - old.pres;
 
-  return { latest, stats, count: rows.length, presTrend, rows };
+  return { device, info, latest, stats, count: rows.length, presTrend, rows };
 }
 
 function describe(ctx) {
-  const { latest, stats, count, presTrend } = ctx;
-  if (!latest) return "目前讀不到感測數據。";
+  const { device, info, latest, stats, count, presTrend } = ctx;
+  const where = `裝置：${info?.name || device}${info?.location ? `（${info.location}）` : ""}${info?.simulated ? "【這是展示用的模擬裝置，數據由程式產生】" : ""}`;
+  if (!latest) return `${where}\n目前讀不到感測數據。`;
   const now = new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
   const ageMin = latest.t ? Math.round((Date.now() - latest.t) / 60000) : null;
   const f = (v, d = 1) => (typeof v === "number" ? v.toFixed(d) : "無資料");
   const s = (k, unit, d = 1) =>
     stats[k] ? `最低 ${f(stats[k].min, d)}${unit}、最高 ${f(stats[k].max, d)}${unit}、平均 ${f(stats[k].avg, d)}${unit}` : "無資料";
 
-  return `現在時間（台灣）：${now}
+  return `${where}
+現在時間（台灣）：${now}
 最新數據（${ageMin === null ? "時間不明" : ageMin + " 分鐘前"}）：
 - 溫度 ${f(latest.temp)}°C（舒適範圍 ${LIMITS.temp[0]}～${LIMITS.temp[1]}°C）
 - 濕度 ${f(latest.humi, 0)}%（舒適範圍 ${LIMITS.humi[0]}～${LIMITS.humi[1]}%）
@@ -323,19 +365,25 @@ function adviceTips(d) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------- Telegram 警報 ----------
+// ---------- Telegram 警報（每台裝置分開判斷）----------
 async function checkAlerts(env) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
+  const devices = await listDevices();
+  // 模擬裝置預設不發警報（數據是假的）；info.alerts = true 可以打開
+  const watched = devices.filter(({ info }) => (info.simulated ? info.alerts === true : info.alerts !== false));
+  await Promise.allSettled(watched.map(({ id, info }) => checkDevice(env, id, info)));
+}
 
-  const res = await fetch(`${DB_URL}/latest.json`);
-  const d = res.ok ? await res.json() : null;
-  const prev = (await loadState(env)) || { temp: "ok", humi: "ok", offline: false };
+async function checkDevice(env, id, info) {
+  let d = await fetchJSON(`${devUrl(id)}/latest.json`);
+  if (!d && id === DEFAULT_DEVICE) d = await fetchJSON(`${DB_URL}/latest.json`);   // 舊資料還沒搬
+  const prev = (await loadState(env, id)) || { temp: "ok", humi: "ok", offline: false };
   const next = { ...prev };
   const messages = [];
 
-  // 1) 裝置離線／恢復上線
+  // 1) 裝置離線／恢復上線（從來沒上傳過資料的新裝置不算離線）
   const ageMin = d && typeof d.t === "number" ? (Date.now() - d.t) / 60000 : Infinity;
-  next.offline = ageMin > OFFLINE_AFTER_MIN;
+  next.offline = d ? ageMin > OFFLINE_AFTER_MIN : prev.offline;
   if (next.offline && !prev.offline) {
     messages.push(`📴 裝置離線\n已經 ${isFinite(ageMin) ? Math.round(ageMin) + " 分鐘" : "很久"}沒有收到資料，請檢查電源或 Wi-Fi。`);
   } else if (!next.offline && prev.offline) {
@@ -362,18 +410,84 @@ async function checkAlerts(env) {
     const tips = d && !next.offline ? adviceTips(d) : [];
     const now = new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
     const lines = [
-      "🌤️ 環境監測站",
+      devName(info, id),
       ...messages,
       "",
       d ? `${next.offline ? "最後一筆：" : ""}🌡 ${fmt(d.temp, 1)}°C　💧 ${fmt(d.humi, 0)}%　☀️ ${fmt(d.lux, 0)} lx` : "",
       ...(tips.length && (next.temp !== "ok" || next.humi !== "ok") ? ["💡 " + tips[0]] : []),
       `🕒 ${now}`,
-      SITE_URL,
+      `${SITE_URL}device.html?id=${encodeURIComponent(id)}`,
     ].filter((x) => x !== "");
     await sendTelegram(env, lines.join("\n"));
   }
 
-  if (JSON.stringify(next) !== JSON.stringify(prev)) await saveState(env, next);
+  if (JSON.stringify(next) !== JSON.stringify(prev)) await saveState(env, id, next);
+}
+
+// ---------- 模擬裝置（展示用）----------
+// 在網站新增裝置時「板子」選「模擬裝置」，info.simulated 就會是 true，
+// 這裡每分鐘幫它產生一筆像真的一樣的數據（白天熱、晚上涼，濕度相反，晚上開燈）。
+async function runSimulators(env) {
+  if (!env.SIM_PASSWORD) return;   // 沒設定模擬帳號密碼就不跑
+  const sims = (await listDevices()).filter(({ info }) => info.simulated);
+  if (!sims.length) return;
+  const token = await simToken(env);
+  if (!token) return;
+  await Promise.allSettled(sims.map(async ({ id }) => {
+    const row = { ...simulate(id, Date.now()), t: { ".sv": "timestamp" } };
+    const body = JSON.stringify(row);
+    const opts = (method) => ({ method, body, headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(8000) });
+    const r1 = await fetch(`${devUrl(id)}/readings.json?auth=${token}`, opts("POST"));
+    const r2 = await fetch(`${devUrl(id)}/latest.json?auth=${token}`, opts("PUT"));
+    if (!r1.ok || !r2.ok) console.log("模擬裝置寫入失敗", id, r1.status, r2.status);
+  }));
+}
+
+// 模擬帳號登入 Firebase，token 有效 1 小時，存在 KV 裡重複使用
+async function simToken(env) {
+  const KEY = "sim-token";
+  if (env.ALERT_KV) {
+    const hit = await env.ALERT_KV.get(KEY);
+    if (hit) return hit;
+  }
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: env.SIM_EMAIL || "simulator@weather.local", password: env.SIM_PASSWORD, returnSecureToken: true }),
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) { console.log("模擬帳號登入失敗", d.error?.message); return null; }
+  if (env.ALERT_KV) await env.ALERT_KV.put(KEY, d.idToken, { expirationTtl: 3000 });   // 50 分鐘後重新登入
+  return d.idToken;
+}
+
+// 依時間產生一筆數據；每台模擬裝置用自己的 ID 算出不同的「個性」（基準溫度、濕度）
+function simulate(id, t) {
+  let h = 2166136261;                                       // FNV-1a 雜湊：ID 只差一個字，結果也差很多
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+  const baseT = 22 + (h % 50) / 10;          // 22.0 ～ 26.9 °C
+  const baseH = 50 + ((h >>> 8) % 20);       // 50 ～ 69 %
+  const hour = ((t / 3600000) + 8) % 24;     // 台灣時間（小時，含小數）
+  const day = Math.sin((2 * Math.PI * (hour - 9)) / 24);   // 下午 3 點最高、凌晨 3 點最低
+  const noise = (a) => (Math.random() - 0.5) * 2 * a;
+
+  const temp = baseT + 2.5 * day + noise(0.15);
+  const humi = Math.min(95, Math.max(25, baseH - 4 * day + noise(1)));
+  const pres = 1011 + 2.5 * Math.sin((2 * Math.PI * t) / (4 * 86400000))   // 幾天一次的天氣變化
+             + 0.6 * Math.sin((4 * Math.PI * (hour - 10)) / 24)            // 一天兩次的氣壓潮
+             + noise(0.05);
+  let lux;
+  if (hour > 6.5 && hour < 18) lux = 50 + 450 * Math.sin((Math.PI * (hour - 6.5)) / 11.5) * (0.85 + Math.random() * 0.15);
+  else if (hour >= 18 && hour < 23.5) lux = 220 + noise(10);   // 晚上開燈
+  else lux = Math.random() * 2;                                // 半夜關燈
+
+  return {
+    temp: Math.round(temp * 10) / 10,
+    humi: Math.round(humi),
+    pres: Math.round(pres * 10) / 10,
+    lux: Math.round(lux),
+  };
 }
 
 // 判斷 ok / high / low（加上遲滯：已經在警報中，要回到範圍內一點點才算恢復）
@@ -394,26 +508,33 @@ async function sendTelegram(env, text, chatId = env.TELEGRAM_CHAT_ID) {
   if (!res.ok) console.log("Telegram 傳送失敗", res.status, await res.text());
 }
 
-// 警報狀態存在 KV（沒有設定 KV 時，退而求其次用快取，可能偶爾重複通知）
-const STATE_KEY = "alert-state";
-async function loadState(env) {
-  if (env.ALERT_KV) return JSON.parse((await env.ALERT_KV.get(STATE_KEY)) || "null");
-  const hit = await caches.default.match("https://alert-state.internal/");
+// 警報狀態存在 KV，每台裝置一筆（沒有設定 KV 時，退而求其次用快取，可能偶爾重複通知）
+const stateKey = (id) => `alert-state:${id}`;
+async function loadState(env, id) {
+  if (env.ALERT_KV) {
+    const v = await env.ALERT_KV.get(stateKey(id));
+    if (v) return JSON.parse(v);
+    if (id === DEFAULT_DEVICE) return JSON.parse((await env.ALERT_KV.get("alert-state")) || "null");   // 改版前的狀態
+    return null;
+  }
+  const hit = await caches.default.match(`https://alert-state.internal/${id}`);
   return hit ? hit.json() : null;
 }
-async function saveState(env, state) {
-  if (env.ALERT_KV) return env.ALERT_KV.put(STATE_KEY, JSON.stringify(state));
-  await caches.default.put("https://alert-state.internal/",
+async function saveState(env, id, state) {
+  if (env.ALERT_KV) return env.ALERT_KV.put(stateKey(id), JSON.stringify(state));
+  await caches.default.put(`https://alert-state.internal/${id}`,
     new Response(JSON.stringify(state), { headers: { "Cache-Control": "max-age=86400" } }));
 }
 
 const fmt = (v, d) => (typeof v === "number" ? v.toFixed(d) : "--");
 
 // ---------- 每日摘要 ----------
-async function buildSummary(env, greeting) {
-  const ctx = await loadContext();
-  const { latest, stats, rows } = ctx;
-  if (!rows.length) return `${greeting}\n過去 24 小時沒有收到任何資料，請檢查裝置是否在線上。\n${SITE_URL}`;
+async function buildSummary(env, greeting, device = DEFAULT_DEVICE) {
+  const ctx = await loadContext(device);
+  const { latest, stats, rows, info } = ctx;
+  greeting = `${greeting}\n${devName(info, device)}`;
+  const link = `${SITE_URL}device.html?id=${encodeURIComponent(device)}`;
+  if (!rows.length) return `${greeting}\n過去 24 小時沒有收到任何資料，請檢查裝置是否在線上。\n${link}`;
 
   // 超標時間：每筆資料約代表 1 分鐘
   const over = { temp: 0, humi: 0 };
@@ -450,51 +571,88 @@ async function buildSummary(env, greeting) {
     ...(alerts.length ? ["⚠️ 超標時間：", ...alerts.map((a) => "　" + a)] : ["✅ 溫濕度都在舒適範圍內"]),
     `📶 資料完整度 ${completeness}%（${rows.length.toLocaleString()}／1,440 筆）`,
     `💡 ${tip}`,
-    SITE_URL,
+    link,
   ].join("\n");
 }
 
 async function sendDailySummary(env) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
-  await sendTelegram(env, await buildSummary(env, "☀️ 早安！過去 24 小時環境摘要"));
+  const devices = await listDevices();
+  if (!devices.length) devices.push({ id: DEFAULT_DEVICE, info: {} });
+  for (const { id } of devices) {   // 一台一則，依序送出
+    await sendTelegram(env, await buildSummary(env, "☀️ 早安！過去 24 小時環境摘要", id));
+  }
 }
 
 // ---------- 目前狀態 ----------
-async function buildStatus() {
-  const res = await fetch(`${DB_URL}/latest.json`);
-  const d = res.ok ? await res.json() : null;
-  if (!d) return "目前讀不到感測數據。";
+async function latestOf(id) {
+  let d = await fetchJSON(`${devUrl(id)}/latest.json`);
+  if (!d && id === DEFAULT_DEVICE) d = await fetchJSON(`${DB_URL}/latest.json`);   // 舊資料還沒搬
+  return d;
+}
+
+const tagOf = (d, k) => {
+  if (typeof d?.[k] !== "number") return "";
+  if (d[k] > LIMITS[k][1]) return " ⚠️偏高";
+  if (d[k] < LIMITS[k][0]) return " ⚠️偏低";
+  return " ✅";
+};
+
+// 單一裝置的詳細狀態
+async function buildStatus(device = DEFAULT_DEVICE, info = null) {
+  const [d, inf] = await Promise.all([latestOf(device), info ? info : fetchJSON(`${devUrl(device)}/info.json`)]);
+  const head = devName(inf, device);
+  if (!d) return `${head}\n目前讀不到感測數據。`;
   const ageMin = typeof d.t === "number" ? Math.round((Date.now() - d.t) / 60000) : null;
   const when = typeof d.t === "number"
     ? new Date(d.t).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })
     : "時間不明";
-  const tag = (k) => {
-    if (typeof d[k] !== "number") return "";
-    if (d[k] > LIMITS[k][1]) return "　⚠️ 偏高";
-    if (d[k] < LIMITS[k][0]) return "　⚠️ 偏低";
-    return "　✅ 正常";
-  };
   const offline = ageMin === null || ageMin > OFFLINE_AFTER_MIN;
   return [
-    `📍 目前環境（${when}，${ageMin === null ? "?" : ageMin} 分鐘前）`,
-    `🌡 溫度 ${fmt(d.temp, 1)}°C${tag("temp")}`,
-    `💧 濕度 ${fmt(d.humi, 0)}%${tag("humi")}`,
+    head,
+    `📍 ${when}（${ageMin === null ? "?" : ageMin} 分鐘前）`,
+    `🌡 溫度 ${fmt(d.temp, 1)}°C${tagOf(d, "temp")}`,
+    `💧 濕度 ${fmt(d.humi, 0)}%${tagOf(d, "humi")}`,
     `🌀 氣壓 ${fmt(d.pres, 1)} hPa`,
     `☀️ 光照 ${fmt(d.lux, 0)} lx`,
     offline ? "📴 裝置：離線（超過 10 分鐘沒有新資料）" : "📶 裝置：在線",
     `💡 ${adviceTips(d)[0]}`,
-    SITE_URL,
+    `${SITE_URL}device.html?id=${encodeURIComponent(device)}`,
   ].join("\n");
+}
+
+// 所有裝置一覽（每台兩行）
+async function buildStatusAll() {
+  const devices = await listDevices();
+  if (!devices.length) return buildStatus(DEFAULT_DEVICE);
+  const latest = await Promise.all(devices.map(({ id }) => latestOf(id)));
+  const now = new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const blocks = devices.map(({ id, info }, i) => {
+    const d = latest[i];
+    const ageMin = d && typeof d.t === "number" ? (Date.now() - d.t) / 60000 : Infinity;
+    const online = ageMin <= OFFLINE_AFTER_MIN;
+    if (!d) return `${devName(info, id)}　⏳ 還沒有資料`;
+    return `${devName(info, id)}　${online ? "📶" : "📴 離線"}\n　🌡 ${fmt(d.temp, 1)}°C${tagOf(d, "temp")}　💧 ${fmt(d.humi, 0)}%${tagOf(d, "humi")}　☀️ ${fmt(d.lux, 0)} lx`;
+  });
+  return [`📍 所有裝置（${now}）`, "", blocks.join("\n\n"), "", "看單一裝置：/status 裝置名稱", SITE_URL].join("\n");
+}
+
+// 從文字裡找有提到哪幾台裝置（名稱或 ID）
+function mentioned(devices, text) {
+  const t = text.toLowerCase();
+  return devices.filter(({ id, info }) => (info.name && t.includes(String(info.name).toLowerCase())) || t.includes(id.toLowerCase()));
 }
 
 // ---------- Telegram 機器人（webhook）----------
 const HELP_TEXT = `🌤️ 環境監測站機器人
-/status  目前的溫濕度、氣壓、光照
-/summary 過去 24 小時摘要
-/help    顯示這段說明
+/status         所有裝置目前的狀況
+/status 客廳     單一裝置的詳細數據
+/summary        過去 24 小時摘要（每台一則）
+/summary 客廳    單一裝置的摘要
+/help           顯示這段說明
 
 也可以直接打字問我，例如：
-「現在適合曬衣服嗎？」「需要開除濕機嗎？」`;
+「現在適合曬衣服嗎？」「客廳需要開除濕機嗎？」`;
 
 async function handleTelegram(request, env, ctx) {
   // 確認真的是 Telegram 送來的（setWebhook 時設定的 secret_token）
@@ -518,8 +676,20 @@ async function replyTelegram(env, msg) {
   const cmd = text.startsWith("/") ? text.split(/[\s@]/)[0].toLowerCase() : null;
 
   if (cmd === "/start" || cmd === "/help") return sendTelegram(env, HELP_TEXT, chatId);
-  if (cmd === "/status") return sendTelegram(env, await buildStatus(), chatId);
-  if (cmd === "/summary") return sendTelegram(env, await buildSummary(env, "📊 過去 24 小時環境摘要"), chatId);
+  const arg = cmd ? text.slice(text.split(/\s/)[0].length).trim() : "";
+  if (cmd === "/status" || cmd === "/summary") {
+    const devices = await listDevices();
+    const picked = arg ? mentioned(devices, arg) : [];
+    if (arg && !picked.length) {
+      return sendTelegram(env, `找不到「${arg}」這台裝置。目前有：${devices.map((d) => d.info.name || d.id).join("、") || "（沒有）"}`, chatId);
+    }
+    if (cmd === "/status") {
+      return sendTelegram(env, picked.length ? await buildStatus(picked[0].id, picked[0].info) : await buildStatusAll(), chatId);
+    }
+    const list = picked.length ? picked : devices.length ? devices : [{ id: DEFAULT_DEVICE }];
+    for (const { id } of list) await sendTelegram(env, await buildSummary(env, "📊 過去 24 小時環境摘要", id), chatId);
+    return;
+  }
   if (cmd) return sendTelegram(env, "看不懂這個指令 🤔\n\n" + HELP_TEXT, chatId);
 
   // 一般文字 → 問 AI
@@ -533,16 +703,22 @@ async function replyTelegram(env, msg) {
     await env.ALERT_KV.put(key, "1", { expirationTtl: 60 });
   }
 
-  const ctx = await loadContext();
-  const prompt = `${describe(ctx)}
+  // 問題有提到某台裝置 → 只看那台；沒提到 → 把所有裝置的數據都給 AI
+  const devices = await listDevices();
+  const picked = mentioned(devices, text);
+  const targets = (picked.length ? picked : devices).slice(0, 5);
+  if (!targets.length) targets.push({ id: DEFAULT_DEVICE });
+  const ctxs = await Promise.all(targets.map(({ id }) => loadContext(id)));
+  const prompt = `${ctxs.map(describe).join("\n\n")}
 
 使用者的問題：「${text}」
-請根據上面的數據回答，3～5 句話以內。如果問題和室內環境、天氣、居家生活無關，請禮貌地說明你只能回答環境相關的問題。`;
+請根據上面的數據回答，3～5 句話以內；有多台裝置時，請說清楚是哪一台。如果問題和室內環境、天氣、居家生活無關，請禮貌地說明你只能回答環境相關的問題。`;
   try {
     const { text: answer } = await askGemini(env, prompt);
     return sendTelegram(env, "🤖 " + answer, chatId);
   } catch (err) {
-    return sendTelegram(env, `🤖 AI 暫時忙線，先給你目前的狀況：\n\n${await buildStatus()}`, chatId);
+    const status = targets.length === 1 ? await buildStatus(targets[0].id, targets[0].info) : await buildStatusAll();
+    return sendTelegram(env, `🤖 AI 暫時忙線，先給你目前的狀況：\n\n${status}`, chatId);
   }
 }
 

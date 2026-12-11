@@ -15,151 +15,66 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <style>
     :root {
-      --bg: #f4f6f9;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --line: #e2e8f0;
-      --ok: #16a34a;
-      --warn: #dc2626;
-      --warn-bg: #fef2f2;
-      --temp: #ea580c;
-      --humi: #0284c7;
-      --pres: #7c3aed;
-      --lux: #ca8a04;
+      --bg: #f4f6f9; --card: #ffffff; --text: #0f172a; --muted: #64748b; --line: #e2e8f0;
+      --ok: #16a34a; --warn: #dc2626; --warn-bg: #fef2f2;
+      --temp: #ea580c; --humi: #0284c7; --pres: #7c3aed; --lux: #ca8a04;
     }
     @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0b1120;
-        --card: #131c2e;
-        --text: #e2e8f0;
-        --muted: #94a3b8;
-        --line: #1e293b;
-        --warn-bg: #3b1218;
-      }
+      :root { --bg: #0b1120; --card: #131c2e; --text: #e2e8f0; --muted: #94a3b8; --line: #1e293b; --warn-bg: #3b1218; }
     }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      -webkit-font-smoothing: antialiased;
-    }
-    main { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px; }
-
-    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    h1 { font-size: 24px; margin: 0; letter-spacing: 0.02em; }
+    body { margin: 0; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+           background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+    main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+    header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+    h1 { font-size: 24px; margin: 0; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
     .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
 
-    .status {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 6px 12px; border-radius: 999px;
-      background: var(--card); border: 1px solid var(--line);
-      font-size: 14px; white-space: nowrap;
-    }
-    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
-    .status.live .dot { background: var(--ok); box-shadow: 0 0 0 0 rgba(22,163,74,.6); animation: pulse 2s infinite; }
-    .status.offline .dot { background: var(--warn); }
-    @keyframes pulse {
-      0%   { box-shadow: 0 0 0 0 rgba(22,163,74,.55); }
-      70%  { box-shadow: 0 0 0 8px rgba(22,163,74,0); }
-      100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); }
-    }
+    .devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+    .dev { position: relative; display: block; background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+           padding: 16px 16px 14px; color: inherit; text-decoration: none; transition: transform .15s, box-shadow .15s; }
+    .dev:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(15, 23, 42, .08); }
+    .dev.bad { border-color: var(--warn); }
+    .dev-top { display: flex; align-items: center; gap: 10px; }
+    .emoji { font-size: 28px; line-height: 1; }
+    .dev-name { font-weight: 700; font-size: 17px; }
+    .dev-loc { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .state { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+    .state.live .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(22, 163, 74, .18); }
+    .state.live { color: var(--ok); }
+    .readings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 14px; }
+    .r { border-left: 3px solid var(--c); padding-left: 8px; }
+    .r .k { font-size: 11px; color: var(--muted); }
+    .r .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .r .v small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 1px; }
+    .dev-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 12px; color: var(--muted); }
+    .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--line); color: var(--muted); }
+    .alert-line { color: var(--warn); font-weight: 600; }
+    .del { position: absolute; top: 10px; right: 10px; display: none; border: 0; background: var(--warn-bg); color: var(--warn);
+           border-radius: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+    body.admin .del { display: block; }
+    body.admin .dev .state { margin-right: 52px; }
 
-    .alert {
-      display: none; margin-top: 20px; padding: 14px 16px; border-radius: 12px;
-      background: var(--warn-bg); color: var(--warn); font-weight: 600;
-      border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
-    }
-    .alert.show { display: block; }
+    .empty { color: var(--muted); padding: 24px; text-align: center; background: var(--card); border-radius: 16px; border: 1px dashed var(--line); }
 
-    .grid {
-      display: grid; gap: 14px; margin-top: 20px;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    @media (min-width: 720px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-
-    .card {
-      background: var(--card); border: 1px solid var(--line); border-radius: 16px;
-      padding: 16px; position: relative; overflow: hidden;
-    }
-    .card::before {
-      content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent);
-    }
-    .card.bad { border-color: var(--warn); }
-    .card.bad::before { background: var(--warn); }
-    .label { color: var(--muted); font-size: 14px; }
-    .value {
-      font-size: clamp(30px, 8.6vw, 40px); font-weight: 700; line-height: 1.1; margin-top: 8px;
-      font-variant-numeric: tabular-nums; display: flex; align-items: baseline; flex-wrap: wrap;
-    }
-    .unit { font-size: 16px; font-weight: 500; color: var(--muted); margin-left: 4px; }
-    .note { font-size: 13px; margin-top: 8px; color: var(--muted); min-height: 1.2em; }
-    .card.bad .note { color: var(--warn); font-weight: 600; }
-
-    .panel {
-      margin-top: 20px; background: var(--card); border: 1px solid var(--line);
-      border-radius: 16px; padding: 18px 16px 12px;
-    }
-    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    h2 { font-size: 18px; margin: 0; }
-    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
-    .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
-    .seg button {
-      border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px;
-      padding: 6px 11px; border-radius: 7px; cursor: pointer;
-    }
-    .seg button.on { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-    .range-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-    .range-row input[type=range] { flex: 1; accent-color: var(--humi); height: 28px; }
-    .range-label { min-width: 7.5em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .range-ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin: -2px 7.9em 0 2px; }
-    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
-    .stat { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
-    .stat .k { color: var(--muted); font-size: 12px; }
-    .stat .v { font-size: clamp(13px, 3.8vw, 17px); white-space: nowrap; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
-    .chart-wrap { position: relative; height: 280px; margin-top: 12px; }
-    .hint { color: var(--muted); font-size: 13px; text-align: center; padding: 6px 0 2px; min-height: 1.4em; }
-
-    .ai-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .badge {
-      font-size: 12px; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
-      background: color-mix(in srgb, var(--pres) 15%, transparent); color: var(--pres); font-weight: 600;
-    }
-    .badge.rule { background: color-mix(in srgb, var(--lux) 18%, transparent); color: var(--lux); }
-    .advice { margin-top: 12px; font-size: 16px; line-height: 1.75; white-space: pre-wrap; min-height: 3.5em; }
-    .advice.loading, .answer.loading { color: var(--muted); }
-    .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 13px; }
-    .link-btn { background: none; border: 0; color: var(--humi); font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
-    .link-btn:disabled { color: var(--muted); cursor: default; }
-    .divider { border: 0; border-top: 1px solid var(--line); margin: 16px 0 14px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip {
-      border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 14px;
-      padding: 6px 12px; border-radius: 999px; cursor: pointer;
-    }
-    .chip:hover { border-color: var(--humi); }
-    .ask-row { display: flex; gap: 8px; margin-top: 10px; }
-    .ask-row input {
-      flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 10px;
-      border: 1px solid var(--line); background: var(--bg); color: var(--text);
-    }
-    .ask-row button {
-      font: inherit; font-size: 15px; font-weight: 600; padding: 10px 16px; border-radius: 10px; border: 0;
-      background: var(--humi); color: #fff; cursor: pointer; white-space: nowrap;
-    }
-    .ask-row button:disabled { opacity: .5; cursor: default; }
-    .answer {
-      display: none; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg);
-      line-height: 1.75; white-space: pre-wrap;
-    }
-    .answer.show { display: block; }
-    .answer .q { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
-    .answer.error { color: var(--warn); }
-
-    footer { margin-top: 28px; color: var(--muted); font-size: 13px; line-height: 1.7; }
-    footer code { font-size: 12px; }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 22px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 160px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    input, select { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line);
+                    border-radius: 10px; padding: 9px 11px; }
+    button.primary { font: inherit; border: 0; border-radius: 10px; padding: 9px 16px; background: var(--humi); color: #fff; cursor: pointer; }
+    button.primary:disabled { opacity: .5; cursor: default; }
+    button.link { border: 0; background: none; color: var(--humi); font: inherit; cursor: pointer; padding: 0; }
+    .msg { font-size: 14px; margin-top: 10px; line-height: 1.6; }
+    .msg.err { color: var(--warn); }
+    .msg.ok { color: var(--ok); }
+    code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+    pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-x: auto; }
+    .hidden { display: none !important; }
+    footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
@@ -167,561 +82,405 @@
   <header>
     <div>
       <h1>🌤️ 環境監測站</h1>
-      <div class="sub">ESP8266 + DHT11 / BMP180 / BH1750</div>
+      <div class="sub" id="summary">載入裝置中…</div>
     </div>
-    <div id="status" class="status"><span class="dot"></span><span id="statusText">連線中…</span></div>
+    <button class="link" id="adminToggle">管理裝置</button>
   </header>
 
-  <div id="alert" class="alert"></div>
+  <section class="devices" id="devices"></section>
 
-  <section class="grid">
-    <div class="card" id="card-temp" style="--accent: var(--temp)">
-      <div class="label">溫度</div>
-      <div class="value"><span id="temp">--</span><span class="unit">°C</span></div>
-      <div class="note" id="note-temp"></div>
-    </div>
-    <div class="card" id="card-humi" style="--accent: var(--humi)">
-      <div class="label">濕度</div>
-      <div class="value"><span id="humi">--</span><span class="unit">%</span></div>
-      <div class="note" id="note-humi"></div>
-    </div>
-    <div class="card" style="--accent: var(--pres)">
-      <div class="label">氣壓</div>
-      <div class="value"><span id="pres">--</span><span class="unit">hPa</span></div>
-      <div class="note" id="note-pres"></div>
-    </div>
-    <div class="card" style="--accent: var(--lux)">
-      <div class="label">光照</div>
-      <div class="value"><span id="lux">--</span><span class="unit">lx</span></div>
-      <div class="note" id="note-lux"></div>
-    </div>
-  </section>
-
-  <section class="panel" id="aiPanel">
-    <div class="ai-head">
-      <h2>🤖 AI 環境建議</h2>
-      <span class="badge" id="aiBadge" hidden>Gemini</span>
-    </div>
-    <div class="advice loading" id="advice">AI 正在分析目前的環境…</div>
-    <div class="meta">
-      <span id="adviceTime"></span>
-      <button class="link-btn" id="adviceRefresh">重新分析</button>
+  <!-- 管理區：登入後才能新增 / 刪除裝置 -->
+  <section class="panel hidden" id="adminPanel">
+    <div id="loginBox">
+      <h2>🔐 管理員登入</h2>
+      <form id="loginForm" class="row">
+        <div><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div>
+        <div><label for="password">密碼</label><input id="password" type="password" autocomplete="current-password" required></div>
+        <div style="flex: 0 0 auto; align-self: flex-end;"><button class="primary" type="submit">登入</button></div>
+      </form>
+      <div class="msg" id="loginMsg"></div>
     </div>
 
-    <hr class="divider">
-
-    <div class="chips" id="chips">
-      <button class="chip">現在適合曬衣服嗎？</button>
-      <button class="chip">需要開除濕機嗎？</button>
-      <button class="chip">適合開窗通風嗎？</button>
-      <button class="chip">今晚睡覺要注意什麼？</button>
-    </div>
-    <form class="ask-row" id="askForm">
-      <input id="askInput" maxlength="200" placeholder="問 AI 關於室內環境的問題…" autocomplete="off">
-      <button type="submit" id="askBtn">詢問</button>
-    </form>
-    <div class="answer" id="answer"></div>
-  </section>
-
-  <section class="panel">
-    <div class="panel-head">
-      <h2>📈 歷史趨勢</h2>
-      <div class="controls">
-        <div class="seg" id="metricSeg">
-          <button data-m="temp" class="on">溫度</button>
-          <button data-m="humi">濕度</button>
-          <button data-m="pres">氣壓</button>
-          <button data-m="lux">光照</button>
+    <div id="manageBox" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+        <h2 style="margin:0">➕ 新增裝置</h2>
+        <span class="sub" style="margin:0"><span id="whoami"></span>　<button class="link" id="logoutBtn">登出</button></span>
+      </div>
+      <form id="addForm">
+        <div class="row">
+          <div><label for="fName">名稱</label><input id="fName" maxlength="20" placeholder="例如：臥室" required></div>
+          <div><label for="fLoc">位置說明</label><input id="fLoc" maxlength="30" placeholder="例如：書桌旁"></div>
+          <div style="flex: 0 1 90px"><label for="fEmoji">圖示</label><input id="fEmoji" maxlength="4" value="📟"></div>
         </div>
+        <div class="row" style="margin-top:10px">
+          <div><label for="fBoard">板子</label>
+            <select id="fBoard"><option>ESP8266</option><option>ESP32</option><option>ESP32-S3</option><option value="SIM">模擬裝置（雲端自動產生數據）</option><option value="">其他</option></select></div>
+          <div><label for="fId">裝置 ID（英文小寫、數字、-）</label><input id="fId" pattern="[a-z0-9-]{3,32}" required></div>
+          <div style="flex: 0 0 auto; align-self: flex-end;"><button class="primary" type="submit">新增</button></div>
+        </div>
+      </form>
+      <div class="msg" id="addMsg"></div>
+
+      <div id="migrateBox" class="hidden">
+        <hr style="border:0; border-top:1px solid var(--line); margin:18px 0">
+        <h2>📦 搬移舊資料</h2>
+        <div class="sub">資料庫裡還有改版前的 <code>/readings</code>（<span id="oldCount">?</span> 筆）。
+          搬到 <code>station-01</code> 之後，舊的歷史資料就會出現在這台裝置的圖表裡。</div>
+        <div style="margin-top:10px"><button class="primary" id="migrateBtn">開始搬移</button></div>
+        <div class="msg" id="migrateMsg"></div>
       </div>
     </div>
-    <div class="range-row">
-      <input type="range" id="rangeSlider" min="0" max="11" step="1" value="5" aria-label="時間範圍">
-      <span class="range-label" id="rangeLabel">最近 24 小時</span>
-    </div>
-    <div class="range-ticks"><span>1 小時</span><span>14 天</span></div>
-    <div class="stats">
-      <div class="stat"><div class="k">最高</div><div class="v" id="stMax">--</div></div>
-      <div class="stat"><div class="k">最低</div><div class="v" id="stMin">--</div></div>
-      <div class="stat"><div class="k">平均</div><div class="v" id="stAvg">--</div></div>
-      <div class="stat"><div class="k">資料筆數</div><div class="v" id="stN">--</div></div>
-    </div>
-    <div class="chart-wrap"><canvas id="chart"></canvas></div>
-    <div class="hint" id="chartHint">載入中…</div>
   </section>
 
-  <footer>
-    <div>最後更新：<span id="updated">--</span></div>
-    <div>資料每分鐘更新一次，存放在 Firebase Realtime Database。</div>
-  </footer>
+  <footer>點裝置卡片可以看即時數據、歷史趨勢和 AI 建議。</footer>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
 <script>
   // ===== 設定 =====
-  const DB_URL = "https://weather-station-5099b-default-rtdb.asia-southeast1.firebasedatabase.app";
-  // 警戒範圍：要和 ESP8266 main.cpp 最上面的 TEMP_MIN / TEMP_MAX / HUMI_MIN / HUMI_MAX 一樣
-  const LIMITS = {
-    temp: { min: 20, max: 30 },
-    humi: { min: 40, max: 60 },
-  };
-  const OFFLINE_AFTER_MS = 3 * 60 * 1000;   // 超過 3 分鐘沒有新資料，就當作裝置離線
-  const AI_URL = "https://weather-ai.lg920731.workers.dev";   // Cloudflare Worker（金鑰藏在那裡）
+  const DB_URL  = "https://weather-station-5099b-default-rtdb.asia-southeast1.firebasedatabase.app";
+  const API_KEY = "AIzaSyBVaHBzffFfpWjp3_iv_qIYCV6fLZ9iVV8";   // Firebase 網頁金鑰（公開的，安全性靠資料庫規則）
+  const LIMITS  = { temp: { min: 20, max: 30 }, humi: { min: 40, max: 60 } };
+  const OFFLINE_AFTER_MS = 3 * 60 * 1000;
 
-  // ===== 畫面更新 =====
-  let latest = null;
   const $ = (id) => document.getElementById(id);
-
-  function fmt(v, digits) {
-    return (typeof v === "number" && isFinite(v)) ? v.toFixed(digits) : "--";
-  }
-
-  function level(v, lim) {
-    if (typeof v !== "number") return "";
-    if (v > lim.max) return "high";
-    if (v < lim.min) return "low";
-    return "ok";
-  }
-
-  function luxText(v) {
-    if (typeof v !== "number") return "";
-    if (v < 10) return "很暗";
-    if (v < 200) return "昏暗";
-    if (v < 1000) return "室內明亮";
-    if (v < 10000) return "陰天戶外";
-    return "陽光直射";
-  }
-
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (v, d = 1) => (typeof v === "number" ? v.toFixed(d) : "--");
   function timeAgo(ms) {
     const s = Math.max(0, Math.round(ms / 1000));
     if (s < 60) return s + " 秒前";
-    const m = Math.round(s / 60);
-    if (m < 60) return m + " 分鐘前";
-    const h = Math.round(m / 60);
-    if (h < 24) return h + " 小時前";
+    const m = Math.round(s / 60); if (m < 60) return m + " 分鐘前";
+    const h = Math.round(m / 60); if (h < 24) return h + " 小時前";
     return Math.round(h / 24) + " 天前";
   }
 
-  function render() {
-    if (!latest) return;
-    try { localStorage.setItem("lastLatest", JSON.stringify(latest)); } catch {}   // 記住最後一筆，沒網路時還能顯示
-    $("temp").textContent = fmt(latest.temp, 1);
-    $("humi").textContent = fmt(latest.humi, 0);
-    $("pres").textContent = fmt(latest.pres, 1);
-    $("lux").textContent  = fmt(latest.lux, 0);
+  // ===== 裝置列表 =====
+  const devices = {};      // id → { info, latest, es }
 
-    const problems = [];
-    for (const key of ["temp", "humi"]) {
-      const lv = level(latest[key], LIMITS[key]);
-      const card = $("card-" + key);
-      const lim = LIMITS[key];
-      const unit = key === "temp" ? "°C" : "%";
-      const name = key === "temp" ? "溫度" : "濕度";
-      card.classList.toggle("bad", lv === "high" || lv === "low");
-      if (lv === "high") {
-        $("note-" + key).textContent = `偏高（上限 ${lim.max}${unit}）`;
-        problems.push(`${name}偏高`);
-      } else if (lv === "low") {
-        $("note-" + key).textContent = `偏低（下限 ${lim.min}${unit}）`;
-        problems.push(`${name}偏低`);
-      } else if (lv === "ok") {
-        $("note-" + key).textContent = `正常（${lim.min}～${lim.max}${unit}）`;
-      }
+  async function loadDevices() {
+    let ids = [];
+    try {
+      // shallow=true 只拿裝置 ID，不會把所有歷史資料都下載下來
+      const res = await fetch(`${DB_URL}/devices.json?shallow=true`);
+      ids = Object.keys((await res.json()) || {});
+    } catch {
+      $("summary").textContent = navigator.onLine ? "無法連線到資料庫" : "手機沒有網路";
+      return renderAll();
     }
-    $("note-lux").textContent = luxText(latest.lux);
+    // 已刪除的裝置：關掉它的即時連線
+    for (const id of Object.keys(devices)) if (!ids.includes(id)) { devices[id].es?.close(); delete devices[id]; }
 
-    const alert = $("alert");
-    alert.classList.toggle("show", problems.length > 0);
-    alert.textContent = problems.length ? "⚠️ 警報：" + problems.join("、") : "";
-
-    renderTime();
+    await Promise.all(ids.map(async (id) => {
+      const info = await (await fetch(`${DB_URL}/devices/${id}/info.json`)).json().catch(() => null);
+      devices[id] = devices[id] || {};
+      devices[id].info = info;
+      if (!devices[id].es && "EventSource" in window) listen(id);
+      else if (!devices[id].latest) devices[id].latest = await (await fetch(`${DB_URL}/devices/${id}/latest.json`)).json().catch(() => null);
+    }));
+    renderAll();
+    if (isAdmin()) checkOldData();
   }
 
-  function renderTime() {
-    if (!latest || typeof latest.t !== "number") return;
-    const age = Date.now() - latest.t;
-    const when = new Date(latest.t).toLocaleString("zh-TW", { hour12: false });
-    $("updated").textContent = `${when}（${timeAgo(age)}）`;
-
-    const status = $("status");
-    const offline = age > OFFLINE_AFTER_MS;
-    status.classList.toggle("live", !offline);
-    status.classList.toggle("offline", offline);
-    $("statusText").textContent = !navigator.onLine
-      ? "手機沒有網路，顯示最後一筆數據"
-      : offline ? `裝置離線（${timeAgo(age)}）` : "即時";
-    if (!navigator.onLine) { status.classList.remove("live"); status.classList.add("offline"); }
-  }
-
-  // ===== 讀取資料 =====
-  // Firebase 的 REST API 支援「串流」：資料一有變動就會主動推過來，不需要一直重新整理
-  function connectStream() {
-    const es = new EventSource(DB_URL + "/latest.json");
-
+  // 每台裝置各開一條即時串流，有新數據就更新那張卡片
+  function listen(id) {
+    const es = new EventSource(`${DB_URL}/devices/${id}/latest.json`);
+    devices[id].es = es;
     es.addEventListener("put", (e) => {
-      const msg = JSON.parse(e.data);           // { path: "/", data: {...} }
-      if (msg.path === "/") latest = msg.data;
-      else latest = { ...(latest || {}), [msg.path.slice(1)]: msg.data };
-      render();
-      appendLive(latest);
+      const msg = JSON.parse(e.data);
+      const d = devices[id]; if (!d) return;
+      d.latest = msg.path === "/" ? msg.data : { ...(d.latest || {}), [msg.path.slice(1)]: msg.data };
+      renderAll();
     });
     es.addEventListener("patch", (e) => {
-      const msg = JSON.parse(e.data);
-      latest = { ...(latest || {}), ...msg.data };
-      render();
+      const d = devices[id]; if (!d) return;
+      d.latest = { ...(d.latest || {}), ...JSON.parse(e.data).data };
+      renderAll();
     });
-    es.onerror = () => {
-      // 串流斷掉時瀏覽器會自動重連；同時用一般請求補抓一次
-      pollOnce();
-    };
   }
 
-  async function pollOnce() {
+  function problemsOf(l) {
+    const p = [];
+    if (!l) return p;
+    if (l.temp > LIMITS.temp.max) p.push("溫度偏高"); else if (l.temp < LIMITS.temp.min) p.push("溫度偏低");
+    if (l.humi > LIMITS.humi.max) p.push("濕度偏高"); else if (l.humi < LIMITS.humi.min) p.push("濕度偏低");
+    return p;
+  }
+
+  function renderAll() {
+    const ids = Object.keys(devices).sort((a, b) => (devices[a].info?.createdAt || 0) - (devices[b].info?.createdAt || 0));
+    const box = $("devices");
+    if (!ids.length) {
+      box.innerHTML = `<div class="empty">還沒有裝置。按右上角「管理裝置」登入後新增。</div>`;
+      $("summary").textContent = "0 台裝置";
+      return;
+    }
+    let online = 0;
+    box.innerHTML = ids.map((id) => {
+      const { info = {}, latest } = devices[id];
+      const age = latest?.t ? Date.now() - latest.t : Infinity;
+      const live = age < OFFLINE_AFTER_MS;
+      if (live) online++;
+      const probs = live ? problemsOf(latest) : [];
+      const reading = (k, label, unit, d, c) =>
+        `<div class="r" style="--c: var(${c})"><div class="k">${label}</div><div class="v">${fmt(latest?.[k], d)}<small>${unit}</small></div></div>`;
+      return `
+        <a class="dev ${probs.length ? "bad" : ""}" href="device.html?id=${encodeURIComponent(id)}">
+          <button class="del" data-id="${esc(id)}" type="button">刪除</button>
+          <div class="dev-top">
+            <div class="emoji">${esc(info?.emoji || "📟")}</div>
+            <div>
+              <div class="dev-name">${esc(info?.name || id)}</div>
+              <div class="dev-loc">${esc(info?.location || "")}</div>
+            </div>
+            <span class="state ${live ? "live" : ""}"><span class="dot"></span>${live ? "在線" : latest?.t ? "離線" : "等待資料"}</span>
+          </div>
+          <div class="readings">
+            ${reading("temp", "溫度", "°C", 1, "--temp")}
+            ${reading("humi", "濕度", "%", 0, "--humi")}
+            ${reading("pres", "氣壓", "hPa", 0, "--pres")}
+            ${reading("lux", "光照", "lx", 0, "--lux")}
+          </div>
+          <div class="dev-foot">
+            <span>${probs.length ? `<span class="alert-line">⚠️ ${probs.join("、")}</span>` : latest?.t ? "更新於 " + timeAgo(age) : "ID：" + esc(id)}</span>
+            <span class="tag">${esc(info?.simulated ? "模擬裝置" : info?.board || "裝置")}</span>
+          </div>
+        </a>`;
+    }).join("");
+    $("summary").textContent = `${ids.length} 台裝置，${online} 台在線`;
+  }
+
+  // 刪除按鈕（在卡片裡，所以要擋掉連結）
+  $("devices").addEventListener("click", async (e) => {
+    const btn = e.target.closest(".del");
+    if (!btn) return;
+    e.preventDefault();
+    const id = btn.dataset.id;
+    const name = devices[id]?.info?.name || id;
+    if (!confirm(`確定要刪除「${name}」？\n這台裝置的所有歷史資料都會一起刪除，無法復原。`)) return;
     try {
-      const res = await fetch(DB_URL + "/latest.json");
-      if (res.ok) { latest = await res.json(); render(); }
+      await dbWrite("DELETE", `/devices/${id}.json`);
+      devices[id]?.es?.close();
+      delete devices[id];
+      renderAll();
     } catch (err) {
-      $("statusText").textContent = "無法連線到資料庫";
+      alert("刪除失敗：" + err.message);
     }
-  }
-
-  // 先顯示上次記住的數據（App 打開瞬間就有畫面，沒網路也看得到）
-  try {
-    const saved = JSON.parse(localStorage.getItem("lastLatest") || "null");
-    if (saved && !latest) { latest = saved; render(); }
-  } catch {}
-  // 手機網路斷掉 / 恢復時更新狀態
-  window.addEventListener("offline", renderTime);
-  window.addEventListener("online", () => { renderTime(); pollOnce(); });
-
-  if ("EventSource" in window) connectStream();
-  else { pollOnce(); setInterval(pollOnce, 30000); }
-
-  setInterval(renderTime, 1000);   // 「幾秒前」每秒更新
-
-  // ===== 歷史趨勢圖 =====
-  const METRICS = {
-    temp: { name: "溫度", unit: "°C",  digits: 1, color: "--temp" },
-    humi: { name: "濕度", unit: "%",   digits: 0, color: "--humi" },
-    pres: { name: "氣壓", unit: "hPa", digits: 1, color: "--pres" },
-    lux:  { name: "光照", unit: "lx",  digits: 0, color: "--lux"  },
-  };
-  // 滑桿的每一格代表多少小時（前段細、後段粗，比較好調）
-  const RANGE_STEPS = [1, 2, 3, 6, 12, 24, 48, 72, 96, 120, 168, 336];
-  const view = { metric: "temp", hours: 24 };
-  const store = { rows: [], loadedHours: 0, loadedAt: 0 };   // 已經抓下來的資料（只抓最大範圍一次，縮小範圍直接取子集合）
-  let chart = null;
-
-  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const pad = (n) => String(n).padStart(2, "0");
-
-  // 只抓需要的時間範圍（靠資料庫規則裡的 .indexOn: ["t"]）
-  async function loadRange(hours) {
-    const since = Date.now() - hours * 3600 * 1000;
-    const url = `${DB_URL}/readings.json?orderBy=%22t%22&startAt=${since}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const obj = (await res.json()) || {};
-    return Object.values(obj)
-      .filter((r) => r && typeof r.t === "number")
-      .sort((a, b) => a.t - b.t);
-  }
-
-  // 7 天的資料太多，每 15 分鐘取平均，圖比較好看、也比較順
-  function bucket(rows, ms) {
-    const out = [];
-    let cur = null;
-    for (const r of rows) {
-      const key = Math.floor(r.t / ms) * ms;
-      if (!cur || cur.key !== key) {
-        if (cur) out.push(finish(cur));
-        cur = { key, sum: {}, n: {} };
-      }
-      for (const m of Object.keys(METRICS)) {
-        if (typeof r[m] === "number") {
-          cur.sum[m] = (cur.sum[m] || 0) + r[m];
-          cur.n[m] = (cur.n[m] || 0) + 1;
-        }
-      }
-    }
-    if (cur) out.push(finish(cur));
-    return out;
-    function finish(c) {
-      const row = { t: c.key + ms / 2 };
-      for (const m of Object.keys(c.sum)) row[m] = c.sum[m] / c.n[m];
-      return row;
-    }
-  }
-
-  function toPoints(rows, metric, gapMs) {
-    const pts = [];
-    let prevT = null;
-    for (const r of rows) {
-      if (typeof r[metric] !== "number") continue;
-      if (prevT !== null && r.t - prevT > gapMs) pts.push({ x: prevT + 1, y: null });  // 斷線的地方不要硬連起來
-      pts.push({ x: r.t, y: r[metric] });
-      prevT = r.t;
-    }
-    return pts;
-  }
-
-  function formatTick(ms, hours) {
-    const d = new Date(ms);
-    if (hours <= 24) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}時`;
-  }
-
-  function rangeText(hours) {
-    if (hours < 24) return `最近 ${hours} 小時`;
-    return `最近 ${hours / 24} 天`;
-  }
-
-  // 依時間範圍決定要不要合併成平均（點太多圖會很亂、也很慢）
-  function bucketFor(hours) {
-    if (hours <= 24) return 0;                  // 每分鐘一點
-    if (hours <= 72) return 5 * 60 * 1000;      // 5 分鐘平均
-    if (hours <= 168) return 15 * 60 * 1000;    // 15 分鐘平均
-    return 30 * 60 * 1000;                      // 30 分鐘平均
-  }
-
-  function drawChart() {
-    if (typeof Chart === "undefined") return;
-    const meta = METRICS[view.metric];
-    const now = Date.now();
-    const since = now - view.hours * 3600 * 1000;
-    const rows = store.rows.filter((r) => r.t >= since);
-
-    // 統計（用原始資料算）
-    const vals = rows.map((r) => r[view.metric]).filter((v) => typeof v === "number");
-    const f = (v) => v.toFixed(meta.digits) + " " + meta.unit;
-    $("stMax").textContent = vals.length ? f(Math.max(...vals)) : "--";
-    $("stMin").textContent = vals.length ? f(Math.min(...vals)) : "--";
-    $("stAvg").textContent = vals.length ? f(vals.reduce((a, b) => a + b, 0) / vals.length) : "--";
-    $("stN").textContent = vals.length.toLocaleString();
-
-    const bucketMs = bucketFor(view.hours);
-    const plotRows = bucketMs ? bucket(rows, bucketMs) : rows;
-    const points = toPoints(plotRows, view.metric, bucketMs ? bucketMs * 3 : 5 * 60 * 1000);
-
-    const color = cssVar(meta.color);
-    const muted = cssVar("--muted");
-    const line = cssVar("--line");
-    const datasets = [{
-      label: meta.name,
-      data: points,
-      borderColor: color,
-      backgroundColor: color + "22",
-      fill: true,
-      borderWidth: 2,
-      pointRadius: 0,
-      pointHoverRadius: 4,
-      tension: 0.25,
-      spanGaps: false,
-    }];
-
-    // 溫濕度加上警戒線
-    const lim = LIMITS[view.metric];
-    if (lim) {
-      for (const [y, label] of [[lim.max, "上限"], [lim.min, "下限"]]) {
-        datasets.push({
-          label: `${label} ${y}${meta.unit}`,
-          data: [{ x: since, y }, { x: now, y }],
-          borderColor: cssVar("--warn") + "99",
-          borderDash: [6, 5],
-          borderWidth: 1.5,
-          pointRadius: 0,
-          fill: false,
-        });
-      }
-    }
-
-    const config = {
-      type: "line",
-      data: { datasets },
-      options: {
-        animation: false,
-        maintainAspectRatio: false,
-        parsing: false,
-        interaction: { mode: "nearest", axis: "x", intersect: false },
-        scales: {
-          x: {
-            type: "linear", min: since, max: now,
-            ticks: { color: muted, maxTicksLimit: 7, callback: (v) => formatTick(v, view.hours) },
-            grid: { color: line },
-          },
-          y: {
-            ticks: { color: muted },
-            grid: { color: line },
-            title: { display: true, text: meta.unit, color: muted },
-          },
-        },
-        plugins: {
-          legend: { display: !!lim, labels: { color: muted, boxWidth: 14 } },
-          tooltip: {
-            filter: (item) => item.datasetIndex === 0,
-            callbacks: {
-              title: (items) => new Date(items[0].parsed.x).toLocaleString("zh-TW", { hour12: false }),
-              label: (item) => ` ${meta.name}：${item.parsed.y.toFixed(meta.digits)} ${meta.unit}`,
-            },
-          },
-        },
-      },
-    };
-
-    if (chart) chart.destroy();
-    chart = new Chart($("chart"), config);
-
-    $("chartHint").textContent = vals.length
-      ? (bucketMs ? `圖上每 ${bucketMs / 60000} 分鐘取平均；統計數字用全部原始資料計算` : "每分鐘一筆，新資料進來會自動加到圖上")
-      : "這段時間還沒有資料";
-  }
-
-  // 需要比已經抓過的範圍更長時才重新抓；縮短範圍直接用手上的資料
-  let loadingHours = 0;
-  async function showRange(hours) {
-    view.hours = hours;
-    const stale = Date.now() - store.loadedAt > 30 * 60 * 1000;   // 超過 30 分鐘就重抓（補傳的資料才會出現）
-    if (hours > store.loadedHours || stale) {
-      if (loadingHours >= hours) return;
-      loadingHours = hours;
-      $("chartHint").textContent = "載入中…";
-      try {
-        const want = Math.max(hours, stale ? 0 : store.loadedHours);
-        store.rows = await loadRange(want);
-        store.loadedHours = want;
-        store.loadedAt = Date.now();
-      } catch (err) {
-        $("chartHint").textContent = "讀取歷史資料失敗：" + err.message;
-        return;
-      } finally {
-        loadingHours = 0;
-      }
-    }
-    drawChart();
-  }
-
-  // 新資料從串流進來時，直接加到圖上（不用重抓）
-  function appendLive(row) {
-    if (!row || typeof row.t !== "number") return;
-    const rows = store.rows;
-    if (!rows.length || row.t > rows[rows.length - 1].t) {
-      rows.push({ ...row });
-      if (store.loadedHours) drawChart();
-    }
-  }
-
-  function setupSeg(id, attr, onPick) {
-    const seg = $(id);
-    seg.addEventListener("click", (e) => {
-      const btn = e.target.closest("button");
-      if (!btn) return;
-      seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === btn));
-      onPick(btn.dataset[attr]);
-    });
-  }
-  setupSeg("metricSeg", "m", (m) => { view.metric = m; drawChart(); });
-  // 時間範圍滑桿：拖動時馬上更新文字和圖（有資料的部分），放開時才去抓更長的資料
-  const slider = $("rangeSlider");
-  slider.max = RANGE_STEPS.length - 1;
-  slider.value = RANGE_STEPS.indexOf(24);
-  slider.addEventListener("input", () => {
-    const hours = RANGE_STEPS[Number(slider.value)];
-    $("rangeLabel").textContent = rangeText(hours);
-    view.hours = hours;
-    if (hours <= store.loadedHours) drawChart();
   });
-  slider.addEventListener("change", () => showRange(RANGE_STEPS[Number(slider.value)]));
 
-  showRange(24);
+  // ===== 管理員登入（Firebase Authentication）=====
+  // 只存 refreshToken；每次要寫入時換一張 1 小時有效的 idToken
+  let session = null;   // { idToken, uid, email, exp, admin }
+  const isAdmin = () => !!session?.admin;
 
-  // ===== AI 環境建議 =====
-  async function loadAdvice() {
-    const box = $("advice");
-    const btn = $("adviceRefresh");
-    btn.disabled = true;
-    box.classList.add("loading");
-    if (!box.dataset.loaded) box.textContent = "AI 正在分析目前的環境…";
+  async function signIn(email, password) {
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(authError(d.error?.message));
+    localStorage.setItem("adminRefresh", d.refreshToken);
+    await startSession(d.idToken, d.localId, d.email, d.expiresIn);
+  }
+
+  async function refresh() {
+    const token = localStorage.getItem("adminRefresh");
+    if (!token) return false;
+    const res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(token),
+    });
+    const d = await res.json();
+    if (!res.ok) { localStorage.removeItem("adminRefresh"); return false; }
+    localStorage.setItem("adminRefresh", d.refresh_token);
+    await startSession(d.id_token, d.user_id, null, d.expires_in);
+    return true;
+  }
+
+  async function startSession(idToken, uid, email, expiresIn) {
+    const admin = (await (await fetch(`${DB_URL}/admins/${uid}.json`)).json()) === true;
+    session = { idToken, uid, email: email || session?.email, exp: Date.now() + (Number(expiresIn) - 60) * 1000, admin };
+    document.body.classList.toggle("admin", admin);
+    showAdmin();
+  }
+
+  async function token() {
+    if (!session || Date.now() > session.exp) { if (!(await refresh())) throw new Error("請重新登入"); }
+    return session.idToken;
+  }
+
+  async function dbWrite(method, path, body) {
+    const res = await fetch(`${DB_URL}${path}${path.includes("?") ? "&" : "?"}auth=${await token()}`, {
+      method, headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d.error === "Permission denied" ? "沒有權限（這個帳號不是管理員）" : d.error || "HTTP " + res.status);
+    }
+    return res.json().catch(() => null);
+  }
+
+  function authError(code = "") {
+    if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(code)) return "帳號或密碼錯誤";
+    if (/TOO_MANY_ATTEMPTS/.test(code)) return "嘗試太多次，請稍後再試";
+    return code || "登入失敗";
+  }
+
+  function showAdmin() {
+    $("loginBox").classList.toggle("hidden", !!session);
+    $("manageBox").classList.toggle("hidden", !session);
+    if (!session) return;
+    $("whoami").textContent = session.email || "已登入";
+    if (!session.admin) {
+      $("addMsg").className = "msg err";
+      $("addMsg").innerHTML = `這個帳號還不是管理員。請到 Firebase 主控台的 Realtime Database，在 <code>admins</code> 底下新增
+        <code>${esc(session.uid)}</code> = <code>true</code>，然後重新整理這頁。`;
+    } else {
+      $("addMsg").textContent = "";
+      checkOldData();
+    }
+    suggestId();
+  }
+
+  $("adminToggle").addEventListener("click", () => {
+    const p = $("adminPanel");
+    p.classList.toggle("hidden");
+    if (!p.classList.contains("hidden")) p.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("loginMsg").className = "msg"; $("loginMsg").textContent = "登入中…";
     try {
-      const res = await fetch(AI_URL + "/advice", { signal: AbortSignal.timeout(30000) });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || "HTTP " + res.status);
-      box.textContent = d.advice;
-      box.dataset.loaded = "1";
-      const badge = $("aiBadge");
-      badge.hidden = false;
-      badge.classList.toggle("rule", d.source === "rule");
-      badge.textContent = d.source === "rule" ? "規則判斷（AI 忙線）" : "Gemini AI";
-      const when = new Date(d.generatedAt).toLocaleTimeString("zh-TW", { hour12: false, hour: "2-digit", minute: "2-digit" });
-      $("adviceTime").textContent = `分析時間 ${when}${d.cached ? "（10 分鐘內的結果）" : ""}`;
+      await signIn($("email").value.trim(), $("password").value);
+      $("password").value = ""; $("loginMsg").textContent = "";
     } catch (err) {
-      const slow = err.name === "TimeoutError" || err.name === "AbortError";
-      if (!box.dataset.loaded) box.textContent = slow
-        ? "AI 回應太久了，請稍後按「重新分析」。"
-        : "暫時無法取得 AI 建議：" + err.message;
+      $("loginMsg").className = "msg err"; $("loginMsg").textContent = err.message;
+    }
+  });
+
+  $("logoutBtn").addEventListener("click", () => {
+    localStorage.removeItem("adminRefresh");
+    session = null;
+    document.body.classList.remove("admin");
+    showAdmin();
+  });
+
+  // ===== 新增裝置 =====
+  let hasOldData = false;   // 還有改版前的舊資料時，station-01 要留給它
+  function suggestId() {
+    if ($("fId").value) return;
+    let n = 1;
+    const taken = (id) => devices[id] || (hasOldData && id === LEGACY_ID);
+    while (taken(`station-${String(n).padStart(2, "0")}`)) n++;
+    $("fId").value = `station-${String(n).padStart(2, "0")}`;
+  }
+
+  $("fBoard").addEventListener("change", () => {
+    const sim = $("fBoard").value === "SIM";
+    const cur = $("fId").value;
+    if (sim && /^station-\d+$/.test(cur)) {
+      let n = 1; while (devices[`sim-${String(n).padStart(2, "0")}`]) n++;
+      $("fId").value = `sim-${String(n).padStart(2, "0")}`;
+    } else if (!sim && /^sim-\d+$/.test(cur)) { $("fId").value = ""; suggestId(); }
+  });
+
+  $("addForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("fId").value.trim();
+    const msg = $("addMsg");
+    if (devices[id]) { msg.className = "msg err"; msg.textContent = "這個 ID 已經有裝置在用了"; return; }
+    if (hasOldData && id === LEGACY_ID) { msg.className = "msg err"; msg.textContent = `${LEGACY_ID} 保留給舊資料，請先用下面的「搬移舊資料」`; return; }
+    const sim = $("fBoard").value === "SIM";
+    const info = {
+      name: $("fName").value.trim(),
+      location: $("fLoc").value.trim(),
+      emoji: $("fEmoji").value.trim() || "📟",
+      board: sim ? "模擬" : $("fBoard").value,
+      createdAt: { ".sv": "timestamp" },
+    };
+    if (sim) info.simulated = true;   // Worker 每分鐘會幫它產生數據
+    try {
+      await dbWrite("PUT", `/devices/${id}/info.json`, info);
+      msg.className = "msg ok";
+      msg.innerHTML = sim
+        ? `已新增模擬裝置「${esc(info.name)}」，大約 1 分鐘內會開始出現數據。`
+        : `已新增「${esc(info.name)}」。把這台板子韌體裡 <code>src/config.h</code> 的裝置 ID 改成：
+        <pre>#define DEVICE_ID "${esc(id)}"</pre>燒錄後，它就會把資料上傳到這張卡片。`;
+      $("addForm").reset(); $("fEmoji").value = "📟"; $("fId").value = "";
+      await loadDevices();
+      suggestId();
+    } catch (err) {
+      msg.className = "msg err"; msg.textContent = "新增失敗：" + err.message;
+    }
+  });
+
+  // ===== 搬移改版前的舊資料（/readings、/latest → /devices/station-01/）=====
+  const LEGACY_ID = "station-01";
+  async function checkOldData() {
+    try {
+      const keys = await (await fetch(`${DB_URL}/readings.json?shallow=true`)).json();
+      const n = keys ? Object.keys(keys).length : 0;
+      hasOldData = n > 0;
+      if (hasOldData && $("fId").value === LEGACY_ID) { $("fId").value = ""; suggestId(); }
+      $("migrateBox").classList.toggle("hidden", n === 0);
+      $("oldCount").textContent = n;
+    } catch {}
+  }
+
+  $("migrateBtn").addEventListener("click", async () => {
+    const msg = $("migrateMsg"), btn = $("migrateBtn");
+    btn.disabled = true; msg.className = "msg";
+    try {
+      // 1. 確保 station-01 存在（韌體要有這個裝置才能上傳）
+      if (!devices[LEGACY_ID]?.info) {
+        await dbWrite("PUT", `/devices/${LEGACY_ID}/info.json`,
+          { name: "隨身氣象站", location: "", emoji: "🌤️", board: "ESP8266", createdAt: 0 });   // createdAt 0 = 排在最前面
+      }
+      // 2. 下載舊資料，分批寫到新位置（保留原本的 key，重複搬也不會變兩份）
+      msg.textContent = "下載舊資料中…";
+      const old = (await (await fetch(`${DB_URL}/readings.json`)).json()) || {};
+      const keys = Object.keys(old);
+      const BATCH = 1500;
+      for (let i = 0; i < keys.length; i += BATCH) {
+        const part = {};
+        for (const k of keys.slice(i, i + BATCH)) part[k] = old[k];
+        await dbWrite("PATCH", `/devices/${LEGACY_ID}/readings.json`, part);
+        msg.textContent = `搬移中… ${Math.min(i + BATCH, keys.length)} / ${keys.length}`;
+      }
+      // 3. 最新值也一起搬（如果新位置還沒有）
+      const oldLatest = await (await fetch(`${DB_URL}/latest.json`)).json();
+      const newLatest = await (await fetch(`${DB_URL}/devices/${LEGACY_ID}/latest.json`)).json();
+      if (oldLatest && (!newLatest || newLatest.t < oldLatest.t)) await dbWrite("PUT", `/devices/${LEGACY_ID}/latest.json`, oldLatest);
+
+      // 4. 確認筆數一樣，才刪掉舊資料
+      const check = await (await fetch(`${DB_URL}/devices/${LEGACY_ID}/readings.json?shallow=true`)).json();
+      const moved = keys.filter((k) => check && check[k]).length;
+      if (moved !== keys.length) throw new Error(`只確認到 ${moved} / ${keys.length} 筆，舊資料先保留`);
+      if (confirm(`${keys.length} 筆都搬好了。要刪除舊位置的資料嗎？（新位置已經有完整一份）`)) {
+        await dbWrite("DELETE", "/readings.json");
+        await dbWrite("DELETE", "/latest.json");
+        hasOldData = false;
+        $("migrateBox").classList.add("hidden");
+      }
+      msg.className = "msg ok";
+      msg.textContent = `完成！${keys.length} 筆舊資料已搬到 ${LEGACY_ID}。記得把新韌體燒進板子。`;
+      await loadDevices();
+    } catch (err) {
+      msg.className = "msg err"; msg.textContent = "搬移失敗：" + err.message;
     } finally {
-      box.classList.remove("loading");
       btn.disabled = false;
     }
-  }
-
-  // ===== AI 問答 =====
-  let asking = false;
-  async function ask(question) {
-    question = question.trim();
-    if (!question || asking) return;
-    asking = true;
-    $("askBtn").disabled = true;
-    const box = $("answer");
-    box.className = "answer show loading";
-    box.innerHTML = "";
-    const q = document.createElement("div");
-    q.className = "q";
-    q.textContent = "你問：" + question;
-    const a = document.createElement("div");
-    a.textContent = "AI 思考中…";
-    box.append(q, a);
-    try {
-      const res = await fetch(AI_URL + "/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question }),
-        signal: AbortSignal.timeout(30000),   // 30 秒沒回應就放棄，不會一直轉圈
-      });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || "HTTP " + res.status);
-      a.textContent = d.answer;
-      box.classList.remove("loading");
-    } catch (err) {
-      a.textContent = err.name === "TimeoutError" || err.name === "AbortError"
-        ? "抱歉，AI 回應太久了，請再問一次。"
-        : "抱歉，" + err.message;
-      box.classList.remove("loading");
-      box.classList.add("error");
-    } finally {
-      setTimeout(() => { asking = false; $("askBtn").disabled = false; }, 3000);   // 3 秒內不能連續問，保護免費額度
-    }
-  }
-
-  $("askForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    ask($("askInput").value);
   });
-  $("chips").addEventListener("click", (e) => {
-    const chip = e.target.closest(".chip");
-    if (!chip) return;
-    $("askInput").value = chip.textContent;
-    ask(chip.textContent);
-  });
-  $("adviceRefresh").addEventListener("click", loadAdvice);
 
-  loadAdvice();
-  setInterval(loadAdvice, 10 * 60 * 1000);   // 每 10 分鐘自動更新建議
+  // ===== 啟動 =====
+  loadDevices();
+  setInterval(renderAll, 15000);       // 「幾分鐘前」、在線狀態定時更新
+  setInterval(loadDevices, 5 * 60 * 1000);   // 每 5 分鐘檢查有沒有新增 / 刪除的裝置
+  refresh().catch(() => {});           // 之前登入過就自動登入
 
-  // ===== PWA：註冊 Service Worker（讓 App 可以安裝、離線打開）=====
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("sw.js").catch((err) => console.warn("Service Worker 註冊失敗", err));
-    });
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
   }
 </script>
 </body>

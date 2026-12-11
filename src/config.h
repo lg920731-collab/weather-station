@@ -7,5 +7,9 @@
 #define FIREBASE_DB_URL  "https://weather-station-5099b-default-rtdb.asia-southeast1.firebasedatabase.app"
 #define FIREBASE_EMAIL   "esp8266@weather.local"
 
+// 這塊板子的裝置 ID：要和網頁「新增裝置」產生的 ID 一樣
+// 資料會存到 /devices/<DEVICE_ID>/latest 和 /devices/<DEVICE_ID>/readings
+#define DEVICE_ID "station-01"
+
 // 多久上傳一筆資料（毫秒）
 #define UPLOAD_INTERVAL_MS 60000UL

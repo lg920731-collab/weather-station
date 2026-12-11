@@ -55,6 +55,7 @@ const unsigned long PAGE_INTERVAL       = 4000;    // OLED 自動換頁間隔
 const unsigned long MANUAL_PAGE_HOLD    = 15000;   // 手動換頁後，暫停自動換頁多久
 const unsigned long LONG_PRESS_TIME     = 3000;    // 長按多久算「清除 Wi-Fi 設定」
 const unsigned long DOUBLE_CLICK_GAP    = 400;     // 兩次點擊間隔多短算「雙擊」
+const unsigned long SCREEN_TIMEOUT      = 10000;   // 沒按按鈕多久後關掉螢幕（省電、不刺眼）
 const unsigned long TOAST_TIME          = 1500;    // 提示訊息在 OLED 上停留多久
 const unsigned long STA_CONNECT_TIMEOUT = 8000;    // 開機時連 Wi-Fi 最多等多久
 const unsigned long STA_GIVEUP_TIME     = 120000;  // STA 斷線超過這麼久 → 改開 AP
@@ -112,6 +113,25 @@ bool btnPrev = HIGH;
 unsigned long btnDownAt = 0;
 bool longPressHandled = false;
 uint8_t clickCount = 0;
+
+// ==== 螢幕自動關閉 ====
+bool screenOn = true;
+unsigned long screenWokeAt = 0;  // 最後一次亮起（或按按鈕）的時間
+bool wakePress = false;          // 這一串按鍵是用來「叫醒螢幕」的，不執行任何功能
+
+void wakeScreen() {
+  screenWokeAt = millis();
+  if (screenOn) return;
+  display.ssd1306_command(SSD1306_DISPLAYON);
+  screenOn = true;
+  oledDirty = true;   // 亮起來馬上重畫一次
+}
+
+void sleepScreen() {
+  if (!screenOn) return;
+  display.ssd1306_command(SSD1306_DISPLAYOFF);
+  screenOn = false;
+}
 unsigned long lastReleaseAt = 0;
 
 // ==== Firebase 上傳 ====
@@ -566,7 +586,7 @@ bool bufferFlushBatch(HTTPClient& http, BearSSL::WiFiClientSecure& client) {
     return false;
   }
 
-  http.begin(client, String(FIREBASE_DB_URL) + "/readings.json?auth=" + fbIdToken);
+  http.begin(client, String(FIREBASE_DB_URL) + "/devices/" DEVICE_ID "/readings.json?auth=" + fbIdToken);
   http.addHeader("Content-Type", "application/json");
   int code = http.PATCH(body);
   if (code > 0) http.getString();
@@ -684,7 +704,7 @@ void firebaseUpload() {
   HTTPClient http;
   http.setTimeout(8000);
   http.setReuse(true);   // 兩個請求共用同一條加密連線，比較快
-  String base = String(FIREBASE_DB_URL);
+  String base = String(FIREBASE_DB_URL) + "/devices/" DEVICE_ID;   // 這台裝置自己的資料夾
 
   // 1) 歷史資料：POST 會自動產生一個不重複的 key
   http.begin(*client, base + "/readings.json?auth=" + fbIdToken);
@@ -1206,6 +1226,7 @@ void drawAlertScreen() {
 }
 
 void updateOLED() {
+  if (!screenOn) return;   // 螢幕關著就不用畫
   display.clearDisplay();
   if (showingAlert) {
     drawAlertScreen();
@@ -1223,6 +1244,7 @@ void updateOLED() {
 }
 
 void showMessage(const String& line1, const String& line2) {
+  wakeScreen();       // 有提示訊息時亮起來，才看得到
   display.clearDisplay();
   display.setTextSize(1);
   display.setTextColor(SSD1306_WHITE);
@@ -1241,6 +1263,7 @@ void nextPage() {
 
 // =====================================================================
 //  FLASH 按鈕：單擊換頁、雙擊切換 Offline/Online、三擊切換 AP/Wi-Fi、長按 3 秒清除 Wi-Fi 設定
+//  螢幕關著的時候：不管按幾下都只會把螢幕叫醒，不會執行上面的功能
 // =====================================================================
 
 void handleButton() {
@@ -1250,7 +1273,25 @@ void handleButton() {
   if (state == LOW && btnPrev == HIGH) {          // 剛按下
     btnDownAt = now;
     longPressHandled = false;
+    if (!screenOn) {        // 螢幕關著：這次（和接著連按的幾下）只負責叫醒螢幕
+      wakePress = true;
+      clickCount = 0;
+    }
+    wakeScreen();           // 每按一下都重新計時 10 秒
   }
+
+  // 叫醒用的連按結束了（放開超過雙擊間隔）→ 之後的按鍵恢復正常功能
+  if (wakePress && state == HIGH && now - lastReleaseAt > DOUBLE_CLICK_GAP && now - btnDownAt > DOUBLE_CLICK_GAP) {
+    wakePress = false;
+  }
+  if (wakePress) {
+    if (state == HIGH && btnPrev == LOW) lastReleaseAt = now;
+    if (state == LOW) screenWokeAt = now;   // 按住不放時螢幕保持亮著
+    btnPrev = state;
+    return;                 // 不換頁、不切模式、長按也不清除 Wi-Fi
+  }
+
+  if (state == LOW) screenWokeAt = now;     // 按住時（例如長按 3 秒）螢幕不會中途關掉
 
   if (state == LOW && !longPressHandled && now - btnDownAt > LONG_PRESS_TIME) {  // 長按
     longPressHandled = true;
@@ -1388,6 +1429,7 @@ void loop() {
   bool alertNow = isAlert();
   if (alertNow && !lastAlert) {
     Serial.println("⚠️ 警報：溫濕度超出範圍");
+    wakeScreen();     // 剛發生警報時亮 10 秒提醒一下
     showingAlert = true;
     lastPageSwitch = now;
     manualHoldUntil = now;
@@ -1424,6 +1466,11 @@ void loop() {
 
   // 重畫 OLED
   bool toastShowing = (long)(now - toastUntil) < 0;
+  // 10 秒沒按按鈕就關螢幕（正在顯示提示訊息時等它顯示完）
+  if (screenOn && !toastShowing && restartAt == 0 && now - screenWokeAt >= SCREEN_TIMEOUT) {
+    sleepScreen();
+  }
+
   if (restartAt == 0 && !toastShowing && (oledDirty || now - lastOLEDUpdate >= OLED_INTERVAL)) {
     updateOLED();
     lastOLEDUpdate = now;

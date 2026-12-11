@@ -2,12 +2,13 @@
 //  Service Worker：讓網站可以「加入主畫面」當 App 用，沒網路時也能打開
 //  改了網頁或圖示後，把 CACHE 的版本號 +1，手機就會更新
 // =====================================================================
-const CACHE = "weather-app-v1";
+const CACHE = "weather-app-v2";
 
 // App 外殼：打開 App 一定需要的檔案
 const SHELL = [
   "./",
   "./index.html",
+  "./device.html",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
@@ -44,15 +45,19 @@ self.addEventListener("fetch", (event) => {
   if (!sameSite && !isCDN) return;
 
   // 網頁本身：先試網路（拿到最新版），沒網路才用快取
+  // device.html?id=xxx 不管 id 是什麼，都是同一個檔案，所以存的時候去掉 ?id=
   if (req.mode === "navigate") {
+    const page = new URL(url.pathname, url.origin).href;
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("./index.html", copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(page, copy));
+          }
           return res;
         })
-        .catch(() => caches.match("./index.html"))
+        .catch(() => caches.match(page).then((hit) => hit || caches.match("./index.html")))
     );
     return;
   }
