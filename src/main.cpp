@@ -55,7 +55,7 @@ const unsigned long PAGE_INTERVAL       = 4000;    // OLED 自動換頁間隔
 const unsigned long MANUAL_PAGE_HOLD    = 15000;   // 手動換頁後，暫停自動換頁多久
 const unsigned long LONG_PRESS_TIME     = 3000;    // 長按多久算「清除 Wi-Fi 設定」
 const unsigned long DOUBLE_CLICK_GAP    = 400;     // 兩次點擊間隔多短算「雙擊」
-const unsigned long SCREEN_TIMEOUT      = 10000;   // 沒按按鈕多久後關掉螢幕（省電、不刺眼）
+const unsigned long SCREEN_TIMEOUT      = 30000;   // 沒按按鈕 30 秒後關掉螢幕（省電、不刺眼）
 const unsigned long TOAST_TIME          = 1500;    // 提示訊息在 OLED 上停留多久
 const unsigned long STA_CONNECT_TIMEOUT = 8000;    // 開機時連 Wi-Fi 最多等多久
 const unsigned long STA_GIVEUP_TIME     = 120000;  // STA 斷線超過這麼久 → 改開 AP
@@ -1397,7 +1397,7 @@ void handleButton() {
       wakePress = true;
       clickCount = 0;
     }
-    wakeScreen();           // 每按一下都重新計時 10 秒
+    wakeScreen();           // 每按一下都重新計時 30 秒
   }
 
   // 叫醒用的連按結束了（放開超過雙擊間隔）→ 之後的按鍵恢復正常功能
@@ -1549,7 +1549,7 @@ void loop() {
   bool alertNow = isAlert();
   if (alertNow && !lastAlert) {
     Serial.println("⚠️ 警報：溫濕度超出範圍");
-    wakeScreen();     // 剛發生警報時亮 10 秒提醒一下
+    wakeScreen();     // 剛發生警報時亮 30 秒提醒一下
     showingAlert = true;
     lastPageSwitch = now;
     manualHoldUntil = now;
@@ -1586,7 +1586,7 @@ void loop() {
 
   // 重畫 OLED
   bool toastShowing = (long)(now - toastUntil) < 0;
-  // 10 秒沒按按鈕就關螢幕（正在顯示提示訊息時等它顯示完）
+  // 30 秒沒按按鈕就關螢幕（正在顯示提示訊息時等它顯示完）
   if (screenOn && !toastShowing && restartAt == 0 && now - screenWokeAt >= SCREEN_TIMEOUT) {
     sleepScreen();
   }
