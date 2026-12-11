@@ -56,6 +56,15 @@
            border-radius: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
     body.admin .del { display: block; }
     body.admin .dev .state { margin-right: 52px; }
+    .wifiBtn { position: absolute; top: 10px; right: 62px; display: none; border: 0; background: var(--line); color: var(--text);
+               border-radius: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+    body.admin .wifiBtn { display: block; }
+    body.admin .dev.has-wifi .state { margin-right: 112px; }
+    .net { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .wlist { list-style: none; padding: 0; margin: 10px 0; }
+    .wlist li { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border: 1px solid var(--line);
+                border-radius: 10px; margin-bottom: 6px; }
+    .wlist li button { border: 0; background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 3px 8px; cursor: pointer; }
 
     .empty { color: var(--muted); padding: 24px; text-align: center; background: var(--card); border-radius: 16px; border: 1px dashed var(--line); }
 
@@ -132,6 +141,23 @@
     </div>
   </section>
 
+  <!-- 某台裝置的 Wi-Fi 清單（管理員才看得到）-->
+  <section class="panel hidden" id="wifiPanel">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h2 style="margin:0">📶 <span id="wifiDevName"></span> 的 Wi-Fi</h2>
+      <button class="link" id="wifiClose">關閉</button>
+    </div>
+    <div class="sub">板子有網路時，每 10 分鐘會同步這份清單。之後到了清單裡的地點，會自動連上訊號最強的那個。
+      第一次設定、或附近沒有清單裡的網路時，還是要用板子的 AP 設定頁（按三下 FLASH）。</div>
+    <ul class="wlist" id="wifiList"></ul>
+    <form id="wifiForm" class="row">
+      <div><label for="wSsid">Wi-Fi 名稱</label><input id="wSsid" maxlength="32" required></div>
+      <div><label for="wPass">密碼（沒有就留空）</label><input id="wPass" type="password" maxlength="64" autocomplete="new-password"></div>
+      <div style="flex: 0 0 auto; align-self: flex-end;"><button class="primary" type="submit">加入</button></div>
+    </form>
+    <div class="msg" id="wifiMsg"></div>
+  </section>
+
   <footer>點裝置卡片可以看即時數據、歷史趨勢和 AI 建議。</footer>
 </main>
 
@@ -197,6 +223,13 @@
     });
   }
 
+  // Wi-Fi 訊號強度（dBm）→ 文字
+  function signalText(rssi) {
+    if (typeof rssi !== "number") return "";
+    const q = rssi >= -60 ? "很好" : rssi >= -70 ? "良好" : rssi >= -80 ? "普通" : "微弱";
+    return `${q}（${rssi} dBm）`;
+  }
+
   function problemsOf(l) {
     const p = [];
     if (!l) return p;
@@ -223,13 +256,15 @@
       const reading = (k, label, unit, d, c) =>
         `<div class="r" style="--c: var(${c})"><div class="k">${label}</div><div class="v">${fmt(latest?.[k], d)}<small>${unit}</small></div></div>`;
       return `
-        <a class="dev ${probs.length ? "bad" : ""}" href="device.html?id=${encodeURIComponent(id)}">
+        <a class="dev ${probs.length ? "bad" : ""} ${info?.simulated ? "" : "has-wifi"}" href="device.html?id=${encodeURIComponent(id)}">
           <button class="del" data-id="${esc(id)}" type="button">刪除</button>
+          ${info?.simulated ? "" : `<button class="wifiBtn" data-id="${esc(id)}" type="button">Wi-Fi</button>`}
           <div class="dev-top">
             <div class="emoji">${esc(info?.emoji || "📟")}</div>
             <div>
               <div class="dev-name">${esc(info?.name || id)}</div>
               <div class="dev-loc">${esc(info?.location || "")}</div>
+              ${live && latest?.ssid ? `<div class="net">📶 ${esc(latest.ssid)}　${signalText(latest.rssi)}</div>` : ""}
             </div>
             <span class="state ${live ? "live" : ""}"><span class="dot"></span>${live ? "在線" : latest?.t ? "離線" : "等待資料"}</span>
           </div>
@@ -250,6 +285,8 @@
 
   // 刪除按鈕（在卡片裡，所以要擋掉連結）
   $("devices").addEventListener("click", async (e) => {
+    const wbtn = e.target.closest(".wifiBtn");
+    if (wbtn) { e.preventDefault(); openWifi(wbtn.dataset.id); return; }
     const btn = e.target.closest(".del");
     if (!btn) return;
     e.preventDefault();
@@ -258,6 +295,7 @@
     if (!confirm(`確定要刪除「${name}」？\n這台裝置的所有歷史資料都會一起刪除，無法復原。`)) return;
     try {
       await dbWrite("DELETE", `/devices/${id}.json`);
+      await dbWrite("DELETE", `/deviceWifi/${id}.json`).catch(() => {});   // 它的 Wi-Fi 清單也一起刪
       devices[id]?.es?.close();
       delete devices[id];
       renderAll();
@@ -320,6 +358,12 @@
     return res.json().catch(() => null);
   }
 
+  async function dbRead(path) {
+    const res = await fetch(`${DB_URL}${path}?auth=${await token()}`);
+    if (!res.ok) throw new Error(res.status === 401 ? "沒有權限" : "HTTP " + res.status);
+    return res.json();
+  }
+
   function authError(code = "") {
     if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(code)) return "帳號或密碼錯誤";
     if (/TOO_MANY_ATTEMPTS/.test(code)) return "嘗試太多次，請稍後再試";
@@ -363,6 +407,7 @@
     localStorage.removeItem("adminRefresh");
     session = null;
     document.body.classList.remove("admin");
+    $("wifiPanel").classList.add("hidden");
     showAdmin();
   });
 
@@ -472,6 +517,56 @@
       btn.disabled = false;
     }
   });
+
+  // ===== 每台裝置的 Wi-Fi 清單（存在 /deviceWifi/<id>，只有登入的帳號讀得到）=====
+  let wifiFor = null;
+  async function openWifi(id) {
+    wifiFor = id;
+    $("wifiDevName").textContent = devices[id]?.info?.name || id;
+    $("wifiPanel").classList.remove("hidden");
+    $("wifiMsg").textContent = "";
+    $("wifiPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+    await renderWifi();
+  }
+
+  async function renderWifi() {
+    const ul = $("wifiList");
+    ul.innerHTML = "<li>讀取中…</li>";
+    try {
+      const nets = (await dbRead(`/deviceWifi/${wifiFor}.json`)) || {};
+      const cur = devices[wifiFor]?.latest?.ssid;
+      const keys = Object.keys(nets);
+      ul.innerHTML = keys.length
+        ? keys.map((k) => `<li><span>${esc(nets[k].ssid)}${nets[k].ssid === cur ? "　<b style='color:var(--ok)'>● 目前連線</b>" : ""}
+            <span class="sub" style="margin-left:8px">${nets[k].pass ? "🔒 有密碼" : "開放網路"}</span></span>
+            <button type="button" data-k="${esc(k)}">移除</button></li>`).join("")
+        : `<li class="sub">還沒有加入任何網路。板子目前只會連它自己記住的那一組${cur ? `（${esc(cur)}）` : ""}。</li>`;
+    } catch (err) {
+      ul.innerHTML = `<li class="msg err">${esc(err.message)}</li>`;
+    }
+  }
+
+  $("wifiList").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-k]");
+    if (!b) return;
+    try { await dbWrite("DELETE", `/deviceWifi/${wifiFor}/${b.dataset.k}.json`); await renderWifi(); }
+    catch (err) { $("wifiMsg").className = "msg err"; $("wifiMsg").textContent = "移除失敗：" + err.message; }
+  });
+
+  $("wifiForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("wifiMsg");
+    try {
+      await dbWrite("POST", `/deviceWifi/${wifiFor}.json`, { ssid: $("wSsid").value.trim(), pass: $("wPass").value });
+      $("wifiForm").reset();
+      msg.className = "msg ok"; msg.textContent = "已加入，板子下次同步（最多 10 分鐘）後就會記住。";
+      await renderWifi();
+    } catch (err) {
+      msg.className = "msg err"; msg.textContent = "加入失敗：" + err.message;
+    }
+  });
+
+  $("wifiClose").addEventListener("click", () => { $("wifiPanel").classList.add("hidden"); wifiFor = null; });
 
   // ===== 啟動 =====
   loadDevices();

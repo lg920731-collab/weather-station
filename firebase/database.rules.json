@@ -1,12 +1,12 @@
 {
   "rules": {
-    ".read": true,
-
     "admins": {
+      ".read": true,
       ".write": false
     },
 
     "devices": {
+      ".read": true,
       "$id": {
         ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
         "info": {
@@ -22,11 +22,23 @@
       }
     },
 
+    "deviceWifi": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        "$net": {
+          ".validate": "newData.child('ssid').isString() && newData.child('ssid').val().length >= 1 && newData.child('ssid').val().length <= 32 && newData.child('pass').isString() && newData.child('pass').val().length <= 64"
+        }
+      }
+    },
+
     "readings": {
+      ".read": true,
       ".indexOn": ["t"],
       ".write": "auth != null"
     },
     "latest": {
+      ".read": true,
       ".write": "auth != null"
     }
   }

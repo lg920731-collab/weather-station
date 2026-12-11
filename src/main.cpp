@@ -92,7 +92,12 @@ ESP8266WebServer server(80);
 DNSServer dnsServer;   // AP 模式下讓手機自動跳出設定頁
 
 String staSSID, staPass;              // 目前使用的 Wi-Fi 帳密
+String homeSSID, homePass;            // 板子自己記住的那一組（secrets.h 或 AP 設定頁）
 const char* WIFI_FILE = "/wifi.txt";  // 網頁設定的帳密存在這個檔案
+const char* CLOUD_WIFI_FILE = "/cloudwifi.json";   // 從網站同步下來的 Wi-Fi 清單
+const unsigned long WIFI_SYNC_INTERVAL = 10UL * 60 * 1000;   // 每 10 分鐘向網站拿一次清單
+unsigned long lastWifiSync = 0;
+bool wifiSyncedOnce = false;
 
 unsigned long disconnectedSince = 0;  // STA 斷線的時間點（0 = 沒斷線）
 bool apRetrying = false;              // AP 模式下是否正在嘗試連回 Wi-Fi
@@ -207,12 +212,45 @@ void loadWiFiConfig() {
       if (s.length() > 0) {
         staSSID = s;
         staPass = p;
+        homeSSID = s; homePass = p;
         Serial.println(String("使用網頁設定的 Wi-Fi：") + staSSID);
         return;
       }
     }
   }
+  homeSSID = staSSID; homePass = staPass;
   Serial.println(String("使用 secrets.h 預設的 Wi-Fi：") + staSSID);
+}
+
+// 從網站同步下來的清單 + 自己記住的那組，挑「現在掃得到、訊號最強」的來連
+// 清單是空的就不掃描，維持原本的行為
+void pickBestNetwork() {
+  if (!LittleFS.exists(CLOUD_WIFI_FILE)) { staSSID = homeSSID; staPass = homePass; return; }
+  File f = LittleFS.open(CLOUD_WIFI_FILE, "r");
+  if (!f) return;
+  DynamicJsonDocument list(2048);
+  bool bad = (bool)deserializeJson(list, f);
+  f.close();
+  if (bad || list.as<JsonArray>().size() == 0) { staSSID = homeSSID; staPass = homePass; return; }
+
+  Serial.println("掃描附近的 Wi-Fi...");
+  int n = WiFi.scanNetworks();
+  String bestS = homeSSID, bestP = homePass;
+  int bestRSSI = -1000;
+  for (int i = 0; i < n; i++) {
+    String found = WiFi.SSID(i);
+    int rssi = WiFi.RSSI(i);
+    if (rssi <= bestRSSI) continue;
+    if (homeSSID.length() && found == homeSSID) { bestS = homeSSID; bestP = homePass; bestRSSI = rssi; continue; }
+    for (JsonObject w : list.as<JsonArray>()) {
+      if (found == w["s"].as<String>()) { bestS = found; bestP = w["p"].as<String>(); bestRSSI = rssi; break; }
+    }
+  }
+  WiFi.scanDelete();
+  if (bestRSSI > -1000) Serial.printf("選擇 %s（%d dBm）\n", bestS.c_str(), bestRSSI);
+  else Serial.println("附近沒有認識的 Wi-Fi，先試預設的那組");
+  staSSID = bestS;
+  staPass = bestP;
 }
 
 bool saveWiFiConfig(const String& s, const String& p) {
@@ -284,8 +322,9 @@ void getLocationFromIP() {
 
 // 開機時嘗試連 Wi-Fi（會等待）
 bool connectSTA(unsigned long timeout) {
-  if (staSSID.length() == 0) return false;
   WiFi.mode(WIFI_STA);
+  pickBestNetwork();      // 有網站同步的清單時，挑附近訊號最強的
+  if (staSSID.length() == 0) return false;
   WiFi.begin(staSSID.c_str(), staPass.c_str());
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < timeout) {
@@ -427,9 +466,11 @@ void handleWiFi() {
   else if (currentMode == MODE_AP) {
     if (!apRetrying) {
       // 沒有人連著 AP 時，每隔一段時間偷偷試著連回家裡的 Wi-Fi
-      if (!manualAP && staSSID.length() > 0 && now - lastAPRetry > AP_RETRY_INTERVAL && getAPClientCount() == 0) {
+      if (!manualAP && now - lastAPRetry > AP_RETRY_INTERVAL && getAPClientCount() == 0) {
         Serial.println("AP 模式：嘗試連回 Wi-Fi...");
         WiFi.mode(WIFI_AP_STA);
+        pickBestNetwork();   // 換了地方也能找到清單裡的 Wi-Fi
+        if (staSSID.length() == 0) { lastAPRetry = now; return; }
         WiFi.begin(staSSID.c_str(), staPass.c_str());
         apRetrying = true;
         apRetryStart = now;
@@ -670,6 +711,41 @@ bool firebaseSignIn(BearSSL::WiFiClientSecure& client) {
   return fbIdToken.length() > 0;
 }
 
+// 從網站拿這台裝置的 Wi-Fi 清單（/deviceWifi/<DEVICE_ID>），有變動才寫進 flash
+void syncCloudWiFi(HTTPClient& http, BearSSL::WiFiClientSecure& client) {
+  lastWifiSync = millis();
+  http.begin(client, String(FIREBASE_DB_URL) + "/deviceWifi/" DEVICE_ID ".json?auth=" + fbIdToken);
+  int code = http.GET();
+  String resp = (code == 200) ? http.getString() : "";
+  if (code != 200) { Serial.printf("Wi-Fi 清單同步失敗：%d\n", code); return; }
+  wifiSyncedOnce = true;
+
+  // 網站上的格式：{ "<id>": { "ssid": "...", "pass": "..." }, ... } 或 null
+  DynamicJsonDocument src(3072);
+  if (deserializeJson(src, resp)) return;
+  DynamicJsonDocument list(2048);
+  JsonArray arr = list.to<JsonArray>();
+  if (src.is<JsonObject>()) {
+    for (JsonPair kv : src.as<JsonObject>()) {
+      const char* ss = kv.value()["ssid"];
+      if (!ss || !*ss) continue;
+      JsonObject w = arr.createNestedObject();
+      w["s"] = ss;
+      w["p"] = kv.value()["pass"] | "";
+      if (arr.size() >= 10) break;   // 最多記 10 組
+    }
+  }
+  String out;
+  serializeJson(list, out);
+
+  String old;
+  if (LittleFS.exists(CLOUD_WIFI_FILE)) { File f = LittleFS.open(CLOUD_WIFI_FILE, "r"); if (f) { old = f.readString(); f.close(); } }
+  if (out == old) return;
+  if (arr.size() == 0) LittleFS.remove(CLOUD_WIFI_FILE);
+  else { File f = LittleFS.open(CLOUD_WIFI_FILE, "w"); if (f) { f.print(out); f.close(); } }
+  Serial.printf("📶 已同步網站上的 Wi-Fi 清單：%u 組\n", arr.size());
+}
+
 // 上傳一筆資料：加到 readings（歷史），同時更新 latest（最新值）
 void firebaseUpload() {
   unsigned long now = millis();
@@ -701,6 +777,12 @@ void firebaseUpload() {
   String body;
   serializeJson(doc, body);
 
+  // 最新值多帶目前連的 Wi-Fi 和訊號強度，網站上看得到（歷史資料不存，省空間）
+  doc["ssid"] = WiFi.SSID();
+  doc["rssi"] = WiFi.RSSI();
+  String latestBody;
+  serializeJson(doc, latestBody);
+
   HTTPClient http;
   http.setTimeout(8000);
   http.setReuse(true);   // 兩個請求共用同一條加密連線，比較快
@@ -717,7 +799,7 @@ void firebaseUpload() {
   if (code == 200) {
     http.begin(*client, base + "/latest.json?auth=" + fbIdToken);
     http.addHeader("Content-Type", "application/json");
-    code = http.PUT(body);
+    code = http.PUT(latestBody);
     resp = (code > 0) ? http.getString() : "";
   }
   if (code == 200) {
@@ -730,6 +812,9 @@ void firebaseUpload() {
     for (int i = 0; i < FLUSH_BATCHES_PER_CYCLE && bufferedCount > 0; i++) {
       if (!bufferFlushBatch(http, *client)) break;
     }
+
+    // 每 10 分鐘（開機後第一次上傳就會做）向網站拿 Wi-Fi 清單
+    if (!wifiSyncedOnce || millis() - lastWifiSync > WIFI_SYNC_INTERVAL) syncCloudWiFi(http, *client);
   }
   http.end();
 

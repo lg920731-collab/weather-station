@@ -170,6 +170,7 @@
       <a class="back" href="./">← 所有裝置</a>
       <h1 id="devName">🌤️ 環境監測站</h1>
       <div class="sub" id="devSub">ESP8266 + DHT11 / BMP180 / BH1750</div>
+      <div class="sub" id="devNet"></div>
     </div>
     <div id="status" class="status"><span class="dot"></span><span id="statusText">連線中…</span></div>
   </header>
@@ -310,6 +311,14 @@
   function render() {
     if (!latest) return;
     try { localStorage.setItem("lastLatest:" + DEVICE, JSON.stringify(latest)); } catch {}   // 記住最後一筆，沒網路時還能顯示
+    // 目前連的 Wi-Fi（板子每次上傳都會回報）
+    if (latest.ssid) {
+      const r = latest.rssi;
+      const q = typeof r !== "number" ? "" : r >= -60 ? "訊號很好" : r >= -70 ? "訊號良好" : r >= -80 ? "訊號普通" : "訊號微弱";
+      $("devNet").textContent = `📶 ${latest.ssid}${q ? `　${q}（${r} dBm）` : ""}`;
+    } else {
+      $("devNet").textContent = "";
+    }
     $("temp").textContent = fmt(latest.temp, 1);
     $("humi").textContent = fmt(latest.humi, 0);
     $("pres").textContent = fmt(latest.pres, 1);
