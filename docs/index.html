@@ -2,10 +2,9 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>環境監測站</title>
-  <meta name="theme-color" content="#0f172a">
-  <!-- PWA：讓網站可以「加入主畫面」，像 App 一樣全螢幕打開 -->
+  <meta name="theme-color" content="#eef2f6">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -13,191 +12,229 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="氣象站">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/500.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/600.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js"></script>
   <style>
-    :root {
-      --bg: #f4f6f9; --card: #ffffff; --text: #0f172a; --muted: #64748b; --line: #e2e8f0;
-      --ok: #16a34a; --warn: #dc2626; --warn-bg: #fef2f2;
-      --temp: #ea580c; --humi: #0284c7; --pres: #7c3aed; --lux: #ca8a04;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root { --bg: #0b1120; --card: #131c2e; --text: #e2e8f0; --muted: #94a3b8; --line: #1e293b; --warn-bg: #3b1218; }
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-           background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
-    main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
-    header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-    h1 { font-size: 24px; margin: 0; }
-    h2 { font-size: 17px; margin: 0 0 12px; }
-    .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    /* ---------- 頁首 ---------- */
+    .hello h1 { font-size: 30px; line-height: 1.2; margin: 6px 0 2px; letter-spacing: .02em; }
+    .hello .date { color: var(--muted); font-size: 14px; }
+    .summary { margin: 14px 0 20px; font-size: 16px; line-height: 1.6; }
+    .summary b { font-weight: 650; }
 
-    .devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-    .dev { position: relative; display: block; background: var(--card); border: 1px solid var(--line); border-radius: 16px;
-           padding: 16px 16px 14px; color: inherit; text-decoration: none; transition: transform .15s, box-shadow .15s; }
-    .dev:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(15, 23, 42, .08); }
-    .dev.bad { border-color: var(--warn); }
+    /* ---------- 裝置卡片 ---------- */
+    .devices { display: grid; gap: 14px; }
+    @media (min-width: 680px) { .devices { grid-template-columns: 1fr 1fr; } }
+    .dev {
+      display: block; position: relative; text-decoration: none; color: inherit;
+      background: var(--surface); border-radius: var(--radius-lg); padding: 18px 18px 16px;
+      box-shadow: var(--shadow); border: 1px solid transparent;
+    }
+    .dev.bad { border-color: color-mix(in srgb, var(--tone) 45%, transparent); }
+    .dev:active { transform: scale(.99); }
     .dev-top { display: flex; align-items: center; gap: 10px; }
-    .emoji { font-size: 28px; line-height: 1; }
-    .dev-name { font-weight: 700; font-size: 17px; }
-    .dev-loc { color: var(--muted); font-size: 13px; margin-top: 2px; }
-    .state { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
-    .state.live .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(22, 163, 74, .18); }
-    .state.live { color: var(--ok); }
-    .readings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 14px; }
-    .r { border-left: 3px solid var(--c); padding-left: 8px; }
-    .r .k { font-size: 11px; color: var(--muted); }
-    .r .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .r .v small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 1px; }
-    .dev-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 12px; color: var(--muted); }
-    .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--line); color: var(--muted); }
-    .alert-line { color: var(--warn); font-weight: 600; }
-    .del { position: absolute; top: 10px; right: 10px; display: none; border: 0; background: var(--warn-bg); color: var(--warn);
-           border-radius: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
-    body.admin .del { display: block; }
-    body.admin .dev .state { margin-right: 52px; }
-    .wifiBtn { position: absolute; top: 10px; right: 62px; display: none; border: 0; background: var(--line); color: var(--text);
-               border-radius: 8px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
-    body.admin .wifiBtn { display: block; }
-    body.admin .dev.has-wifi .state { margin-right: 112px; }
-    .net { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .wlist { list-style: none; padding: 0; margin: 10px 0; }
-    .wlist li { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border: 1px solid var(--line);
-                border-radius: 10px; margin-bottom: 6px; }
-    .wlist li button { border: 0; background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 3px 8px; cursor: pointer; }
-    .nearby { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
-    .nearby button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
-                     border-radius: 999px; padding: 6px 12px; cursor: pointer; }
-    .nearby button:hover { border-color: var(--humi); }
-    .nearby button.added { opacity: .5; cursor: default; }
-    .nearby small { color: var(--muted); margin-left: 4px; }
+    .dev-emoji { font-size: 26px; line-height: 1; }
+    .dev-name { font-size: 17px; font-weight: 650; line-height: 1.3; }
+    .dev-sub { font-size: 13px; color: var(--muted); }
+    .dev-top .state { margin-left: auto; }
+    .more {
+      width: 34px; height: 34px; margin-right: -6px; border: 0; border-radius: 50%; background: none;
+      color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; display: none;
+    }
+    body.admin .more { display: inline-block; }
+    .dev-mid { display: grid; grid-template-columns: 1fr 120px; gap: 14px; align-items: end; margin-top: 10px; }
+    .big { font-size: 64px; font-weight: 600; line-height: .95; }
+    .big small { font-size: 26px; font-weight: 500; color: var(--muted); margin-left: 2px; }
+    .dev .verdict { margin-top: 8px; font-size: 15px; }
+    .dev .tip { font-size: 14px; color: var(--muted); margin-top: 2px; }
+    .dev-row { display: flex; gap: 18px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+    .dev-row b { display: block; font-size: 20px; color: var(--ink); font-weight: 600; line-height: 1.1; }
+    .dev-row b small { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 2px; font-family: inherit; }
+    .dev-row .sim { margin-left: auto; align-self: end; }
+    .empty { text-align: center; padding: 36px 20px; background: var(--surface); border-radius: var(--radius-lg); color: var(--muted); }
 
-    .empty { color: var(--muted); padding: 24px; text-align: center; background: var(--card); border-radius: 16px; border: 1px dashed var(--line); }
+    /* ---------- 設定頁（分組清單）---------- */
+    .settings h1 { font-size: 30px; margin: 6px 0 18px; }
+    .group-title { font-size: 13px; color: var(--muted); margin: 22px 4px 8px; }
+    .group { background: var(--surface); border-radius: var(--radius-md); box-shadow: var(--shadow); overflow: hidden; }
+    .item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; min-height: 54px; width: 100%;
+            border: 0; background: none; text-align: left; cursor: pointer; }
+    .item + .item { border-top: 1px solid var(--line); }
+    .item .t { flex: 1; }
+    .item .t small { display: block; color: var(--muted); font-size: 13px; margin-top: 1px; }
+    .item .chev { color: var(--muted); font-size: 20px; }
+    .item.static { cursor: default; }
+    .switch { position: relative; width: 50px; height: 30px; flex: none; }
+    .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+    .switch span { position: absolute; inset: 0; border-radius: 15px; background: var(--line); transition: background .2s; pointer-events: none; }
+    .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
+                          background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+    .switch input:checked + span { background: var(--comfort); }
+    .switch input:checked + span::after { transform: translateX(20px); }
+    .seg { display: inline-flex; background: var(--sunken); border-radius: 10px; padding: 3px; }
+    .seg button { border: 0; background: none; padding: 6px 12px; border-radius: 8px; font-size: 14px; color: var(--muted); cursor: pointer; }
+    .seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+    .about { text-align: center; color: var(--muted); font-size: 13px; margin-top: 26px; line-height: 1.7; }
 
-    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 22px; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; }
-    .row > * { flex: 1 1 160px; }
-    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-    input, select { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line);
-                    border-radius: 10px; padding: 9px 11px; }
-    button.primary { font: inherit; border: 0; border-radius: 10px; padding: 9px 16px; background: var(--humi); color: #fff; cursor: pointer; }
-    button.primary:disabled { opacity: .5; cursor: default; }
-    button.link { border: 0; background: none; color: var(--humi); font: inherit; cursor: pointer; padding: 0; }
-    .msg { font-size: 14px; margin-top: 10px; line-height: 1.6; }
-    .msg.err { color: var(--warn); }
-    .msg.ok { color: var(--ok); }
-    code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
-    pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-x: auto; }
-    .hidden { display: none !important; }
-    .notify { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line);
-              border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
-    .notify .grow { flex: 1 1 200px; color: var(--muted); }
-    .notify button.primary { padding: 7px 14px; }
-    footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+    /* ---------- Wi-Fi 面板 ---------- */
+    .wlist { list-style: none; padding: 0; margin: 0 0 6px; }
+    .wlist li { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .wlist li .t { flex: 1; }
+    .wlist li .t small { display: block; color: var(--muted); font-size: 12px; }
+    .wlist li button { border: 0; background: none; color: var(--alert); cursor: pointer; font-weight: 600; }
+    .now { color: var(--comfort); font-size: 12px; font-weight: 600; margin-left: 6px; }
+    .nearby { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 16px; }
+    .nearby button { border: 1px solid var(--line); background: var(--sunken); border-radius: 999px; padding: 7px 12px; font-size: 14px; cursor: pointer; }
+    .nearby button small { color: var(--muted); margin-left: 4px; }
+    .nearby button.added { opacity: .45; cursor: default; }
+    .sheet h3 { font-size: 15px; margin: 18px 0 6px; }
+    .sheet .actions { display: grid; gap: 10px; margin-top: 6px; }
   </style>
 </head>
 <body>
-<main>
-  <header>
-    <div>
-      <h1>🌤️ 環境監測站</h1>
-      <div class="sub" id="summary">載入裝置中…</div>
+<main class="wrap">
+
+  <!-- ==================== 裝置 ==================== -->
+  <section id="view-devices">
+    <div class="hello">
+      <div class="date" id="today"></div>
+      <h1 id="hello">你好</h1>
     </div>
-    <button class="link" id="adminToggle">管理裝置</button>
-  </header>
-
-  <!-- App 通知 -->
-  <div class="notify" id="notifyBar">
-    <span class="grow" id="notifyText">🔔 檢查通知設定中…</span>
-    <button class="link hidden" id="notifyTest" type="button">傳送測試</button>
-    <button class="link hidden" id="notifyOff" type="button">關閉通知</button>
-    <button class="primary hidden" id="notifyOn" type="button">開啟通知</button>
-  </div>
-
-  <section class="devices" id="devices"></section>
-
-  <!-- 管理區：登入後才能新增 / 刪除裝置 -->
-  <section class="panel hidden" id="adminPanel">
-    <div id="loginBox">
-      <h2>🔐 管理員登入</h2>
-      <form id="loginForm" class="row">
-        <div><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div>
-        <div><label for="password">密碼</label><input id="password" type="password" autocomplete="current-password" required></div>
-        <div style="flex: 0 0 auto; align-self: flex-end;"><button class="primary" type="submit">登入</button></div>
-      </form>
-      <div class="msg" id="loginMsg"></div>
-    </div>
-
-    <div id="manageBox" class="hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
-        <h2 style="margin:0">➕ 新增裝置</h2>
-        <span class="sub" style="margin:0"><span id="whoami"></span>　<button class="link" id="logoutBtn">登出</button></span>
-      </div>
-      <form id="addForm">
-        <div class="row">
-          <div><label for="fName">名稱</label><input id="fName" maxlength="20" placeholder="例如：臥室" required></div>
-          <div><label for="fLoc">位置說明</label><input id="fLoc" maxlength="30" placeholder="例如：書桌旁"></div>
-          <div style="flex: 0 1 90px"><label for="fEmoji">圖示</label><input id="fEmoji" maxlength="4" value="📟"></div>
-        </div>
-        <div class="row" style="margin-top:10px">
-          <div><label for="fBoard">板子</label>
-            <select id="fBoard"><option>ESP8266</option><option>ESP32</option><option>ESP32-S3</option><option value="SIM">模擬裝置（雲端自動產生數據）</option><option value="">其他</option></select></div>
-          <div><label for="fId">裝置 ID（英文小寫、數字、-）</label><input id="fId" pattern="[a-z0-9-]{3,32}" required></div>
-          <div style="flex: 0 0 auto; align-self: flex-end;"><button class="primary" type="submit">新增</button></div>
-        </div>
-      </form>
-      <div class="msg" id="addMsg"></div>
-
-      <div id="migrateBox" class="hidden">
-        <hr style="border:0; border-top:1px solid var(--line); margin:18px 0">
-        <h2>📦 搬移舊資料</h2>
-        <div class="sub">資料庫裡還有改版前的 <code>/readings</code>（<span id="oldCount">?</span> 筆）。
-          搬到 <code>station-01</code> 之後，舊的歷史資料就會出現在這台裝置的圖表裡。</div>
-        <div style="margin-top:10px"><button class="primary" id="migrateBtn">開始搬移</button></div>
-        <div class="msg" id="migrateMsg"></div>
-      </div>
-    </div>
+    <p class="summary" id="summary">正在讀取裝置…</p>
+    <div class="devices" id="devices"></div>
   </section>
 
-  <!-- 某台裝置的 Wi-Fi 清單（管理員才看得到）-->
-  <section class="panel hidden" id="wifiPanel">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <h2 style="margin:0">📶 <span id="wifiDevName"></span> 的 Wi-Fi</h2>
-      <button class="link" id="wifiClose">關閉</button>
-    </div>
-    <div class="sub">板子有網路時，每 10 分鐘會同步這份清單。之後到了清單裡的地點，會自動連上訊號最強的那個。
-      第一次設定、或附近沒有清單裡的網路時，還是要用板子的 AP 設定頁（按三下 FLASH）。</div>
-    <ul class="wlist" id="wifiList"></ul>
-    <h2 style="font-size:15px; margin: 16px 0 0">📡 板子附近的 Wi-Fi <span class="sub" id="nearbyAge" style="font-weight:400"></span></h2>
-    <div class="nearby" id="nearby"></div>
-    <form id="wifiForm" class="row">
-      <div><label for="wSsid">Wi-Fi 名稱</label><input id="wSsid" maxlength="32" required></div>
-      <div><label for="wPass">密碼（沒有就留空）</label><input id="wPass" type="password" maxlength="64" autocomplete="new-password"></div>
-      <div style="flex: 0 0 auto; align-self: flex-end;"><button class="primary" type="submit">加入</button></div>
-    </form>
-    <div class="msg" id="wifiMsg"></div>
-  </section>
+  <!-- ==================== 設定 ==================== -->
+  <section id="view-settings" class="settings hidden">
+    <h1>設定</h1>
 
-  <footer>點裝置卡片可以看即時數據、歷史趨勢和 AI 建議。</footer>
+    <div class="group-title">通知</div>
+    <div class="group">
+      <label class="item static" id="notifyRow">
+        <span class="t">App 通知<small id="notifyText">檢查中…</small></span>
+        <span class="switch"><input type="checkbox" id="notifySwitch" aria-label="App 通知"><span></span></span>
+      </label>
+      <button class="item hidden" id="notifyTest" type="button"><span class="t">傳送測試通知</span><span class="chev">›</span></button>
+    </div>
+
+    <div class="group-title">外觀</div>
+    <div class="group">
+      <div class="item static">
+        <span class="t">深色模式</span>
+        <div class="seg" id="themeSeg">
+          <button data-v="auto" type="button">自動</button>
+          <button data-v="light" type="button">淺色</button>
+          <button data-v="dark" type="button">深色</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="group-title">裝置管理</div>
+    <div class="group" id="adminGroup">
+      <button class="item" id="loginRow" type="button"><span class="t">管理員登入<small>登入後可以新增、刪除裝置和設定 Wi-Fi</small></span><span class="chev">›</span></button>
+      <button class="item hidden" id="addRow" type="button"><span class="t">新增裝置</span><span class="chev">›</span></button>
+      <button class="item hidden" id="migrateRow" type="button"><span class="t">搬移舊資料<small id="migrateText"></small></span><span class="chev">›</span></button>
+      <button class="item hidden" id="logoutRow" type="button"><span class="t">登出<small id="whoami"></small></span></button>
+    </div>
+
+    <p class="about">環境監測站<br>ESP8266 感測，Firebase 儲存，Cloudflare 上的 AI 分析</p>
+  </section>
 </main>
+
+<!-- ==================== 底部選單 ==================== -->
+<nav class="tabbar" aria-label="主選單">
+  <button type="button" data-view="devices" class="on" aria-current="page">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 11v6"/></svg>
+    裝置
+  </button>
+  <button type="button" data-view="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+    設定
+  </button>
+</nav>
+
+<!-- ==================== 底部面板 ==================== -->
+<div class="sheet" id="loginSheet" role="dialog" aria-labelledby="loginTitle">
+  <h2 id="loginTitle">管理員登入</h2>
+  <p class="lead">用 Firebase 的管理員帳號登入。這台手機會記住，下次不用再登入。</p>
+  <form id="loginForm">
+    <label class="field"><span>Email</span><input id="email" type="email" autocomplete="username" required></label>
+    <label class="field"><span>密碼</span><input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit" style="width:100%">登入</button>
+    <div class="msg" id="loginMsg"></div>
+  </form>
+</div>
+
+<div class="sheet" id="addSheet" role="dialog" aria-labelledby="addTitle">
+  <h2 id="addTitle">新增裝置</h2>
+  <p class="lead">新增後，把裝置 ID 填進那塊板子的韌體；模擬裝置則會由雲端自動產生數據。</p>
+  <form id="addForm">
+    <div class="row2">
+      <label class="field"><span>名稱</span><input id="fName" maxlength="20" placeholder="臥室" required></label>
+      <label class="field"><span>圖示</span><input id="fEmoji" maxlength="4" value="📟"></label>
+    </div>
+    <label class="field"><span>放在哪裡</span><input id="fLoc" maxlength="30" placeholder="書桌旁"></label>
+    <div class="row2">
+      <label class="field"><span>板子</span>
+        <select id="fBoard"><option>ESP8266</option><option>ESP32</option><option>ESP32-S3</option><option value="SIM">模擬裝置</option><option value="">其他</option></select></label>
+      <label class="field"><span>裝置 ID</span><input id="fId" pattern="[a-z0-9-]{3,32}" required autocapitalize="off"></label>
+    </div>
+    <button class="btn" type="submit" style="width:100%">新增裝置</button>
+    <div class="msg" id="addMsg"></div>
+  </form>
+</div>
+
+<div class="sheet" id="actionSheet" role="dialog" aria-labelledby="actTitle">
+  <h2 id="actTitle"></h2>
+  <p class="lead" id="actLead"></p>
+  <div class="actions">
+    <button class="btn soft" id="actWifi" type="button">Wi-Fi 設定</button>
+    <button class="btn soft" id="actOpen" type="button">查看詳細數據</button>
+    <button class="btn danger" id="actDelete" type="button">刪除裝置</button>
+  </div>
+</div>
+
+<div class="sheet" id="wifiSheet" role="dialog" aria-labelledby="wifiTitle">
+  <h2 id="wifiTitle">Wi-Fi</h2>
+  <p class="lead">板子有網路時每 10 分鐘同步一次。到了清單裡的地方，會自動連上訊號最強的那個。</p>
+  <ul class="wlist" id="wifiList"></ul>
+  <h3>附近的 Wi-Fi <span class="muted" id="nearbyAge" style="font-weight:400; font-size:13px"></span></h3>
+  <div class="nearby" id="nearby"></div>
+  <form id="wifiForm">
+    <div class="row2">
+      <label class="field"><span>Wi-Fi 名稱</span><input id="wSsid" maxlength="32" required></label>
+      <label class="field"><span>密碼</span><input id="wPass" type="password" maxlength="64" autocomplete="new-password" placeholder="沒有就留空"></label>
+    </div>
+    <button class="btn" type="submit" style="width:100%">加入這個 Wi-Fi</button>
+    <div class="msg" id="wifiMsg"></div>
+  </form>
+</div>
 
 <script>
   // ===== 設定 =====
   const DB_URL  = "https://weather-station-5099b-default-rtdb.asia-southeast1.firebasedatabase.app";
   const API_KEY = "AIzaSyBVaHBzffFfpWjp3_iv_qIYCV6fLZ9iVV8";   // Firebase 網頁金鑰（公開的，安全性靠資料庫規則）
-  const LIMITS  = { temp: { min: 20, max: 30 }, humi: { min: 40, max: 60 } };
-  const OFFLINE_AFTER_MS = 3 * 60 * 1000;
-
+  const AI_URL  = "https://weather-ai.lg920731.workers.dev";
+  const LEGACY_ID = "station-01";
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const fmt = (v, d = 1) => (typeof v === "number" ? v.toFixed(d) : "--");
-  function timeAgo(ms) {
-    const s = Math.max(0, Math.round(ms / 1000));
-    if (s < 60) return s + " 秒前";
-    const m = Math.round(s / 60); if (m < 60) return m + " 分鐘前";
-    const h = Math.round(m / 60); if (h < 24) return h + " 小時前";
-    return Math.round(h / 24) + " 天前";
+
+  // ===== 分頁 =====
+  function showView(name) {
+    for (const v of ["devices", "settings"]) $("view-" + v).classList.toggle("hidden", v !== name);
+    document.querySelectorAll(".tabbar [data-view]").forEach((b) => {
+      const on = b.dataset.view === name;
+      b.classList.toggle("on", on);
+      if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    scrollTo(0, 0);
+    if (location.hash !== "#" + name) history.replaceState(null, "", name === "devices" ? location.pathname : "#" + name);
   }
+  document.querySelectorAll(".tabbar [data-view]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+  if (location.hash === "#settings") showView("settings");
+
+  $("today").textContent = todayText();
+  $("hello").textContent = greeting();
 
   // ===== 裝置列表 =====
   const devices = {};      // id → { info, latest, es }
@@ -205,127 +242,136 @@
   async function loadDevices() {
     let ids = [];
     try {
-      // shallow=true 只拿裝置 ID，不會把所有歷史資料都下載下來
-      const res = await fetch(`${DB_URL}/devices.json?shallow=true`);
+      const res = await fetch(`${DB_URL}/devices.json?shallow=true`);   // 只拿 ID，不下載歷史資料
       ids = Object.keys((await res.json()) || {});
     } catch {
-      $("summary").textContent = navigator.onLine ? "無法連線到資料庫" : "手機沒有網路";
+      $("summary").textContent = navigator.onLine ? "連不上資料庫，稍後會自動再試。" : "手機沒有網路，下面是最後一次看到的數據。";
       return renderAll();
     }
-    // 已刪除的裝置：關掉它的即時連線
     for (const id of Object.keys(devices)) if (!ids.includes(id)) { devices[id].es?.close(); delete devices[id]; }
-
     await Promise.all(ids.map(async (id) => {
       const info = await (await fetch(`${DB_URL}/devices/${id}/info.json`)).json().catch(() => null);
       devices[id] = devices[id] || {};
       devices[id].info = info;
+      try { localStorage.setItem("devInfo:" + id, JSON.stringify(info)); } catch {}
+      if (!devices[id].latest) {
+        try { devices[id].latest = JSON.parse(localStorage.getItem("lastLatest:" + id) || "null"); } catch {}
+      }
       if (!devices[id].es && "EventSource" in window) listen(id);
       else if (!devices[id].latest) devices[id].latest = await (await fetch(`${DB_URL}/devices/${id}/latest.json`)).json().catch(() => null);
     }));
+    try { localStorage.setItem("deviceIds", JSON.stringify(ids)); } catch {}
     renderAll();
     if (isAdmin()) checkOldData();
   }
 
-  // 每台裝置各開一條即時串流，有新數據就更新那張卡片
+  // 每台裝置一條即時串流
   function listen(id) {
     const es = new EventSource(`${DB_URL}/devices/${id}/latest.json`);
     devices[id].es = es;
+    const save = () => { try { localStorage.setItem("lastLatest:" + id, JSON.stringify(devices[id].latest)); } catch {} };
     es.addEventListener("put", (e) => {
-      const msg = JSON.parse(e.data);
-      const d = devices[id]; if (!d) return;
+      const msg = JSON.parse(e.data), d = devices[id]; if (!d) return;
       d.latest = msg.path === "/" ? msg.data : { ...(d.latest || {}), [msg.path.slice(1)]: msg.data };
-      renderAll();
+      save(); renderAll();
     });
     es.addEventListener("patch", (e) => {
       const d = devices[id]; if (!d) return;
       d.latest = { ...(d.latest || {}), ...JSON.parse(e.data).data };
-      renderAll();
+      save(); renderAll();
     });
   }
 
-  // Wi-Fi 訊號強度（dBm）→ 文字
-  function signalText(rssi) {
-    if (typeof rssi !== "number") return "";
-    const q = rssi >= -60 ? "很好" : rssi >= -70 ? "良好" : rssi >= -80 ? "普通" : "微弱";
-    return `${q}（${rssi} dBm）`;
-  }
-
-  function problemsOf(l) {
-    const p = [];
-    if (!l) return p;
-    if (l.temp > LIMITS.temp.max) p.push("溫度偏高"); else if (l.temp < LIMITS.temp.min) p.push("溫度偏低");
-    if (l.humi > LIMITS.humi.max) p.push("濕度偏高"); else if (l.humi < LIMITS.humi.min) p.push("濕度偏低");
-    return p;
-  }
+  const sortedIds = () => Object.keys(devices).sort((a, b) => (devices[a].info?.createdAt || 0) - (devices[b].info?.createdAt || 0));
+  const isLive = (l) => !!(l?.t && Date.now() - l.t < OFFLINE_AFTER_MS);
 
   function renderAll() {
-    const ids = Object.keys(devices).sort((a, b) => (devices[a].info?.createdAt || 0) - (devices[b].info?.createdAt || 0));
+    const ids = sortedIds();
     const box = $("devices");
     if (!ids.length) {
-      box.innerHTML = `<div class="empty">還沒有裝置。按右上角「管理裝置」登入後新增。</div>`;
-      $("summary").textContent = "0 台裝置";
+      box.innerHTML = `<div class="empty">還沒有任何裝置。<br>到「設定」登入管理員，就可以新增第一台。</div>`;
+      $("summary").textContent = "";
       return;
     }
+    const notes = [];
     let online = 0;
     box.innerHTML = ids.map((id) => {
       const { info = {}, latest } = devices[id];
-      const age = latest?.t ? Date.now() - latest.t : Infinity;
-      const live = age < OFFLINE_AFTER_MS;
+      const live = isLive(latest);
       if (live) online++;
-      const probs = live ? problemsOf(latest) : [];
-      const reading = (k, label, unit, d, c) =>
-        `<div class="r" style="--c: var(${c})"><div class="k">${label}</div><div class="v">${fmt(latest?.[k], d)}<small>${unit}</small></div></div>`;
+      const v = verdictOf(latest, { online: live });
+      const name = info?.name || id;
+      if (v.bad) notes.push(`${name}${v.title}`);
+      if (!live && latest?.t) notes.push(`${name}離線了`);
+      const sub = [info?.location, live && latest?.ssid ? `📶 ${latest.ssid}` : ""].filter(Boolean).join("，");
+      const state = live ? `<span class="state live"><i></i>在線</span>`
+        : latest?.t ? `<span class="state off"><i></i>${timeAgo(Date.now() - latest.t)}</span>`
+        : `<span class="state"><i></i>等待資料</span>`;
       return `
-        <a class="dev ${probs.length ? "bad" : ""} ${info?.simulated ? "" : "has-wifi"}" href="device.html?id=${encodeURIComponent(id)}">
-          <button class="del" data-id="${esc(id)}" type="button">刪除</button>
-          ${info?.simulated ? "" : `<button class="wifiBtn" data-id="${esc(id)}" type="button">Wi-Fi</button>`}
+        <a class="dev tone-${v.tone} ${v.bad ? "bad" : ""}" href="device.html?id=${encodeURIComponent(id)}">
           <div class="dev-top">
-            <div class="emoji">${esc(info?.emoji || "📟")}</div>
+            <span class="dev-emoji" aria-hidden="true">${esc(info?.emoji || "📟")}</span>
+            <div><div class="dev-name">${esc(name)}</div>${sub ? `<div class="dev-sub">${esc(sub)}</div>` : ""}</div>
+            ${state}
+            <button class="more" type="button" data-id="${esc(id)}" aria-label="${esc(name)} 的選項">⋯</button>
+          </div>
+          <div class="dev-mid">
             <div>
-              <div class="dev-name">${esc(info?.name || id)}</div>
-              <div class="dev-loc">${esc(info?.location || "")}</div>
-              ${live && latest?.ssid ? `<div class="net">📶 ${esc(latest.ssid)}　${signalText(latest.rssi)}</div>` : ""}
+              <div class="big num">${fmtNum(latest?.temp, 1)}<small>°C</small></div>
+              <div class="verdict">${esc(v.title)}</div>
+              <div class="tip">${esc(v.tip)}</div>
             </div>
-            <span class="state ${live ? "live" : ""}"><span class="dot"></span>${live ? "在線" : latest?.t ? "離線" : "等待資料"}</span>
+            <div class="comfort">${comfortSVG(latest?.temp, latest?.humi, { tone: v.tone })}</div>
           </div>
-          <div class="readings">
-            ${reading("temp", "溫度", "°C", 1, "--temp")}
-            ${reading("humi", "濕度", "%", 0, "--humi")}
-            ${reading("pres", "氣壓", "hPa", 0, "--pres")}
-            ${reading("lux", "光照", "lx", 0, "--lux")}
-          </div>
-          <div class="dev-foot">
-            <span>${probs.length ? `<span class="alert-line">⚠️ ${probs.join("、")}</span>` : latest?.t ? "更新於 " + timeAgo(age) : "ID：" + esc(id)}</span>
-            <span class="tag">${esc(info?.simulated ? "模擬裝置" : info?.board || "裝置")}</span>
+          <div class="dev-row">
+            <span>濕度<b class="num">${fmtNum(latest?.humi, 0)}<small>%</small></b></span>
+            <span>氣壓<b class="num">${fmtNum(latest?.pres, 0)}<small>hPa</small></b></span>
+            <span>光照<b class="num">${fmtNum(latest?.lux, 0)}<small>lx</small></b></span>
+            ${info?.simulated ? `<span class="sim">模擬裝置</span>` : ""}
           </div>
         </a>`;
     }).join("");
-    $("summary").textContent = `${ids.length} 台裝置，${online} 台在線`;
+
+    // 頁首那句話：一眼知道整體狀況
+    const all = ids.length;
+    let line = online === all ? (all === 1 ? "裝置在線上。" : `${all} 台裝置都在線上。`) : `${all} 台裝置，${online} 台在線上。`;
+    line += notes.length ? ` <b>${esc(notes.join("、"))}</b>，點進去看看。` : " 每個地方都很舒適。";
+    if (!navigator.onLine) line = "手機沒有網路，下面是最後一次看到的數據。";
+    $("summary").innerHTML = line;
   }
 
-  // 刪除按鈕（在卡片裡，所以要擋掉連結）
-  $("devices").addEventListener("click", async (e) => {
-    const wbtn = e.target.closest(".wifiBtn");
-    if (wbtn) { e.preventDefault(); openWifi(wbtn.dataset.id); return; }
-    const btn = e.target.closest(".del");
-    if (!btn) return;
+  // 卡片右上角「⋯」（管理員）
+  let actFor = null;
+  $("devices").addEventListener("click", (e) => {
+    const b = e.target.closest(".more");
+    if (!b) return;
     e.preventDefault();
-    const id = btn.dataset.id;
-    const name = devices[id]?.info?.name || id;
-    if (!confirm(`確定要刪除「${name}」？\n這台裝置的所有歷史資料都會一起刪除，無法復原。`)) return;
+    actFor = b.dataset.id;
+    const info = devices[actFor]?.info || {};
+    $("actTitle").textContent = info.name || actFor;
+    $("actLead").textContent = `裝置 ID：${actFor}`;
+    $("actWifi").classList.toggle("hidden", !!info.simulated);
+    Sheet.open("actionSheet");
+  });
+  $("actOpen").addEventListener("click", () => { location.href = "device.html?id=" + encodeURIComponent(actFor); });
+  $("actWifi").addEventListener("click", () => openWifi(actFor));
+  $("actDelete").addEventListener("click", async () => {
+    const id = actFor, name = devices[id]?.info?.name || id;
+    const ok = await askConfirm({ title: `刪除「${name}」？`, text: "這台裝置的所有歷史資料和 Wi-Fi 清單都會一起刪除，無法復原。", ok: "刪除", danger: true });
+    if (!ok) return;
     try {
       await dbWrite("DELETE", `/devices/${id}.json`);
-      await dbWrite("DELETE", `/deviceWifi/${id}.json`).catch(() => {});   // 它的 Wi-Fi 清單也一起刪
+      await dbWrite("DELETE", `/deviceWifi/${id}.json`).catch(() => {});
       devices[id]?.es?.close();
       delete devices[id];
       renderAll();
+      toast(`已刪除「${name}」`);
     } catch (err) {
-      alert("刪除失敗：" + err.message);
+      toast("刪除失敗：" + err.message);
     }
   });
 
   // ===== 管理員登入（Firebase Authentication）=====
-  // 只存 refreshToken；每次要寫入時換一張 1 小時有效的 idToken
   let session = null;   // { idToken, uid, email, exp, admin }
   const isAdmin = () => !!session?.admin;
 
@@ -341,11 +387,11 @@
   }
 
   async function refresh() {
-    const token = localStorage.getItem("adminRefresh");
-    if (!token) return false;
+    const t = localStorage.getItem("adminRefresh");
+    if (!t) return false;
     const res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(token),
+      body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(t),
     });
     const d = await res.json();
     if (!res.ok) { localStorage.removeItem("adminRefresh"); return false; }
@@ -356,9 +402,11 @@
 
   async function startSession(idToken, uid, email, expiresIn) {
     const admin = (await (await fetch(`${DB_URL}/admins/${uid}.json`)).json()) === true;
-    session = { idToken, uid, email: email || session?.email, exp: Date.now() + (Number(expiresIn) - 60) * 1000, admin };
+    let mail = email || session?.email;
+    if (!mail) { try { mail = JSON.parse(atob(idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email; } catch {} }
+    session = { idToken, uid, email: mail, exp: Date.now() + (Number(expiresIn) - 60) * 1000, admin };
     document.body.classList.toggle("admin", admin);
-    showAdmin();
+    renderAdmin();
   }
 
   async function token() {
@@ -373,219 +421,183 @@
     });
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
-      throw new Error(d.error === "Permission denied" ? "沒有權限（這個帳號不是管理員）" : d.error || "HTTP " + res.status);
+      throw new Error(d.error === "Permission denied" ? "這個帳號沒有管理員權限" : d.error || "HTTP " + res.status);
     }
     return res.json().catch(() => null);
   }
 
   async function dbRead(path) {
     const res = await fetch(`${DB_URL}${path}?auth=${await token()}`);
-    if (!res.ok) throw new Error(res.status === 401 ? "沒有權限" : "HTTP " + res.status);
+    if (!res.ok) throw new Error(res.status === 401 ? "沒有權限讀取" : "HTTP " + res.status);
     return res.json();
   }
 
   function authError(code = "") {
-    if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(code)) return "帳號或密碼錯誤";
-    if (/TOO_MANY_ATTEMPTS/.test(code)) return "嘗試太多次，請稍後再試";
+    if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(code)) return "Email 或密碼不對。";
+    if (/TOO_MANY_ATTEMPTS/.test(code)) return "嘗試太多次了，等幾分鐘再試。";
     return code || "登入失敗";
   }
 
-  function showAdmin() {
-    $("loginBox").classList.toggle("hidden", !!session);
-    $("manageBox").classList.toggle("hidden", !session);
-    if (!session) return;
-    $("whoami").textContent = session.email || "已登入";
-    if (!session.admin) {
-      $("addMsg").className = "msg err";
-      $("addMsg").innerHTML = `這個帳號還不是管理員。請到 Firebase 主控台的 Realtime Database，在 <code>admins</code> 底下新增
-        <code>${esc(session.uid)}</code> = <code>true</code>，然後重新整理這頁。`;
-    } else {
-      $("addMsg").textContent = "";
-      checkOldData();
+  function renderAdmin() {
+    const inn = !!session;
+    $("loginRow").classList.toggle("hidden", inn);
+    $("logoutRow").classList.toggle("hidden", !inn);
+    $("addRow").classList.toggle("hidden", !isAdmin());
+    $("whoami").textContent = session?.email || "";
+    if (inn && !session.admin) {
+      $("whoami").textContent = `${session.email || ""}（不是管理員：請在 Firebase 的 admins 底下加入 ${session.uid} = true）`;
     }
-    suggestId();
+    if (isAdmin()) checkOldData(); else $("migrateRow").classList.add("hidden");
   }
 
-  $("adminToggle").addEventListener("click", () => {
-    const p = $("adminPanel");
-    p.classList.toggle("hidden");
-    if (!p.classList.contains("hidden")) p.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-
+  $("loginRow").addEventListener("click", () => Sheet.open("loginSheet"));
   $("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("loginMsg").className = "msg"; $("loginMsg").textContent = "登入中…";
     try {
       await signIn($("email").value.trim(), $("password").value);
       $("password").value = ""; $("loginMsg").textContent = "";
+      Sheet.close();
+      toast(isAdmin() ? "已登入，卡片右上角的「⋯」可以管理裝置" : "已登入，但這個帳號不是管理員");
     } catch (err) {
       $("loginMsg").className = "msg err"; $("loginMsg").textContent = err.message;
     }
   });
-
-  $("logoutBtn").addEventListener("click", () => {
+  $("logoutRow").addEventListener("click", () => {
     localStorage.removeItem("adminRefresh");
     session = null;
     document.body.classList.remove("admin");
-    $("wifiPanel").classList.add("hidden");
-    showAdmin();
+    renderAdmin();
+    toast("已登出");
   });
 
   // ===== 新增裝置 =====
   let hasOldData = false;   // 還有改版前的舊資料時，station-01 要留給它
-  function suggestId() {
-    if ($("fId").value) return;
+  function suggestId(prefix = "station") {
     let n = 1;
     const taken = (id) => devices[id] || (hasOldData && id === LEGACY_ID);
-    while (taken(`station-${String(n).padStart(2, "0")}`)) n++;
-    $("fId").value = `station-${String(n).padStart(2, "0")}`;
+    while (taken(`${prefix}-${String(n).padStart(2, "0")}`)) n++;
+    $("fId").value = `${prefix}-${String(n).padStart(2, "0")}`;
   }
-
+  $("addRow").addEventListener("click", () => { $("addMsg").textContent = ""; suggestId($("fBoard").value === "SIM" ? "sim" : "station"); Sheet.open("addSheet"); });
   $("fBoard").addEventListener("change", () => {
     const sim = $("fBoard").value === "SIM";
-    const cur = $("fId").value;
-    if (sim && /^station-\d+$/.test(cur)) {
-      let n = 1; while (devices[`sim-${String(n).padStart(2, "0")}`]) n++;
-      $("fId").value = `sim-${String(n).padStart(2, "0")}`;
-    } else if (!sim && /^sim-\d+$/.test(cur)) { $("fId").value = ""; suggestId(); }
+    if (/^(station|sim)-\d+$/.test($("fId").value)) suggestId(sim ? "sim" : "station");
   });
 
   $("addForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const id = $("fId").value.trim();
-    const msg = $("addMsg");
-    if (devices[id]) { msg.className = "msg err"; msg.textContent = "這個 ID 已經有裝置在用了"; return; }
-    if (hasOldData && id === LEGACY_ID) { msg.className = "msg err"; msg.textContent = `${LEGACY_ID} 保留給舊資料，請先用下面的「搬移舊資料」`; return; }
+    const id = $("fId").value.trim(), msg = $("addMsg");
+    if (devices[id]) { msg.className = "msg err"; msg.textContent = "這個 ID 已經有裝置在用了，換一個。"; return; }
+    if (hasOldData && id === LEGACY_ID) { msg.className = "msg err"; msg.textContent = `${LEGACY_ID} 保留給舊資料，請先在設定裡「搬移舊資料」。`; return; }
     const sim = $("fBoard").value === "SIM";
     const info = {
-      name: $("fName").value.trim(),
-      location: $("fLoc").value.trim(),
-      emoji: $("fEmoji").value.trim() || "📟",
-      board: sim ? "模擬" : $("fBoard").value,
+      name: $("fName").value.trim(), location: $("fLoc").value.trim(),
+      emoji: $("fEmoji").value.trim() || "📟", board: sim ? "模擬" : $("fBoard").value,
       createdAt: { ".sv": "timestamp" },
     };
-    if (sim) info.simulated = true;   // Worker 每分鐘會幫它產生數據
+    if (sim) info.simulated = true;
     try {
       await dbWrite("PUT", `/devices/${id}/info.json`, info);
-      msg.className = "msg ok";
-      msg.innerHTML = sim
-        ? `已新增模擬裝置「${esc(info.name)}」，大約 1 分鐘內會開始出現數據。`
-        : `已新增「${esc(info.name)}」。把這台板子韌體裡 <code>src/config.h</code> 的裝置 ID 改成：
-        <pre>#define DEVICE_ID "${esc(id)}"</pre>燒錄後，它就會把資料上傳到這張卡片。`;
-      $("addForm").reset(); $("fEmoji").value = "📟"; $("fId").value = "";
+      $("addForm").reset(); $("fEmoji").value = "📟";
       await loadDevices();
-      suggestId();
+      if (sim) {
+        Sheet.close();
+        toast(`已新增「${info.name}」，一分鐘內會開始有數據`);
+      } else {
+        msg.className = "msg ok";
+        msg.innerHTML = `已新增「${esc(info.name)}」。把板子韌體 <code>src/config.h</code> 的裝置 ID 改成：<pre>#define DEVICE_ID "${esc(id)}"</pre>燒錄後就會開始上傳。`;
+        suggestId();
+      }
     } catch (err) {
       msg.className = "msg err"; msg.textContent = "新增失敗：" + err.message;
     }
   });
 
   // ===== 搬移改版前的舊資料（/readings、/latest → /devices/station-01/）=====
-  const LEGACY_ID = "station-01";
   async function checkOldData() {
     try {
       const keys = await (await fetch(`${DB_URL}/readings.json?shallow=true`)).json();
       const n = keys ? Object.keys(keys).length : 0;
       hasOldData = n > 0;
-      if (hasOldData && $("fId").value === LEGACY_ID) { $("fId").value = ""; suggestId(); }
-      $("migrateBox").classList.toggle("hidden", n === 0);
-      $("oldCount").textContent = n;
+      $("migrateRow").classList.toggle("hidden", !hasOldData);
+      $("migrateText").textContent = `資料庫裡還有 ${n} 筆改版前的資料`;
     } catch {}
   }
 
-  $("migrateBtn").addEventListener("click", async () => {
-    const msg = $("migrateMsg"), btn = $("migrateBtn");
-    btn.disabled = true; msg.className = "msg";
+  $("migrateRow").addEventListener("click", async () => {
+    const row = $("migrateRow");
+    row.disabled = true;
     try {
-      // 1. 確保 station-01 存在（韌體要有這個裝置才能上傳）
       if (!devices[LEGACY_ID]?.info) {
-        await dbWrite("PUT", `/devices/${LEGACY_ID}/info.json`,
-          { name: "隨身氣象站", location: "", emoji: "🌤️", board: "ESP8266", createdAt: 0 });   // createdAt 0 = 排在最前面
+        await dbWrite("PUT", `/devices/${LEGACY_ID}/info.json`, { name: "隨身氣象站", location: "", emoji: "🌤️", board: "ESP8266", createdAt: 0 });
       }
-      // 2. 下載舊資料，分批寫到新位置（保留原本的 key，重複搬也不會變兩份）
-      msg.textContent = "下載舊資料中…";
+      $("migrateText").textContent = "下載舊資料中…";
       const old = (await (await fetch(`${DB_URL}/readings.json`)).json()) || {};
       const keys = Object.keys(old);
-      const BATCH = 1500;
-      for (let i = 0; i < keys.length; i += BATCH) {
+      for (let i = 0; i < keys.length; i += 1500) {
         const part = {};
-        for (const k of keys.slice(i, i + BATCH)) part[k] = old[k];
+        for (const k of keys.slice(i, i + 1500)) part[k] = old[k];
         await dbWrite("PATCH", `/devices/${LEGACY_ID}/readings.json`, part);
-        msg.textContent = `搬移中… ${Math.min(i + BATCH, keys.length)} / ${keys.length}`;
+        $("migrateText").textContent = `搬移中… ${Math.min(i + 1500, keys.length)} / ${keys.length}`;
       }
-      // 3. 最新值也一起搬（如果新位置還沒有）
       const oldLatest = await (await fetch(`${DB_URL}/latest.json`)).json();
       const newLatest = await (await fetch(`${DB_URL}/devices/${LEGACY_ID}/latest.json`)).json();
       if (oldLatest && (!newLatest || newLatest.t < oldLatest.t)) await dbWrite("PUT", `/devices/${LEGACY_ID}/latest.json`, oldLatest);
-
-      // 4. 確認筆數一樣，才刪掉舊資料
       const check = await (await fetch(`${DB_URL}/devices/${LEGACY_ID}/readings.json?shallow=true`)).json();
       const moved = keys.filter((k) => check && check[k]).length;
       if (moved !== keys.length) throw new Error(`只確認到 ${moved} / ${keys.length} 筆，舊資料先保留`);
-      if (confirm(`${keys.length} 筆都搬好了。要刪除舊位置的資料嗎？（新位置已經有完整一份）`)) {
-        await dbWrite("DELETE", "/readings.json");
-        await dbWrite("DELETE", "/latest.json");
-        hasOldData = false;
-        $("migrateBox").classList.add("hidden");
-      }
-      msg.className = "msg ok";
-      msg.textContent = `完成！${keys.length} 筆舊資料已搬到 ${LEGACY_ID}。記得把新韌體燒進板子。`;
+      const del = await askConfirm({ title: `${keys.length} 筆都搬好了`, text: "要刪除舊位置的資料嗎？新位置已經有完整的一份。", ok: "刪除舊資料" });
+      if (del) { await dbWrite("DELETE", "/readings.json"); await dbWrite("DELETE", "/latest.json"); }
+      toast(`已把 ${keys.length} 筆舊資料搬到 ${LEGACY_ID}`);
       await loadDevices();
+      await checkOldData();
     } catch (err) {
-      msg.className = "msg err"; msg.textContent = "搬移失敗：" + err.message;
+      toast("搬移失敗：" + err.message);
+      checkOldData();
     } finally {
-      btn.disabled = false;
+      row.disabled = false;
     }
   });
 
-  // ===== 每台裝置的 Wi-Fi 清單（存在 /deviceWifi/<id>，只有登入的帳號讀得到）=====
+  // ===== 每台裝置的 Wi-Fi 清單 =====
   let wifiFor = null;
   async function openWifi(id) {
     wifiFor = id;
-    $("wifiDevName").textContent = devices[id]?.info?.name || id;
-    $("wifiPanel").classList.remove("hidden");
+    $("wifiTitle").textContent = `${devices[id]?.info?.name || id} 的 Wi-Fi`;
     $("wifiMsg").textContent = "";
-    $("wifiPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+    Sheet.open("wifiSheet");
     await renderWifi();
   }
 
   async function renderWifi() {
     const ul = $("wifiList");
-    ul.innerHTML = "<li>讀取中…</li>";
+    ul.innerHTML = `<li class="muted">讀取中…</li>`;
     try {
-      const [nets0, scan] = await Promise.all([
-        dbRead(`/deviceWifi/${wifiFor}.json`),
-        dbRead(`/deviceScan/${wifiFor}.json`).catch(() => null),
-      ]);
+      const [nets0, scan] = await Promise.all([dbRead(`/deviceWifi/${wifiFor}.json`), dbRead(`/deviceScan/${wifiFor}.json`).catch(() => null)]);
       const nets = nets0 || {};
-      renderNearby(scan, Object.values(nets).map((n) => n.ssid));
       const cur = devices[wifiFor]?.latest?.ssid;
       const keys = Object.keys(nets);
       ul.innerHTML = keys.length
-        ? keys.map((k) => `<li><span>${esc(nets[k].ssid)}${nets[k].ssid === cur ? "　<b style='color:var(--ok)'>● 目前連線</b>" : ""}
-            <span class="sub" style="margin-left:8px">${nets[k].pass ? "🔒 有密碼" : "開放網路"}</span></span>
+        ? keys.map((k) => `<li><span class="t">${esc(nets[k].ssid)}${nets[k].ssid === cur ? `<span class="now">目前連線</span>` : ""}
+            <small>${nets[k].pass ? "有密碼" : "開放網路"}</small></span>
             <button type="button" data-k="${esc(k)}">移除</button></li>`).join("")
-        : `<li class="sub">還沒有加入任何網路。板子目前只會連它自己記住的那一組${cur ? `（${esc(cur)}）` : ""}。</li>`;
+        : `<li class="muted">清單是空的。板子現在只會連它自己記住的那一組${cur ? `（${esc(cur)}）` : ""}。</li>`;
+      renderNearby(scan, Object.values(nets).map((n) => n.ssid));
     } catch (err) {
       ul.innerHTML = `<li class="msg err">${esc(err.message)}</li>`;
     }
   }
 
-  // 板子每 10 分鐘掃描一次附近的網路並上傳；點一下就帶入名稱
   function renderNearby(scan, added) {
-    const box = $("nearby");
     const list = scan?.nets || [];
-    $("nearbyAge").textContent = scan?.t ? `（${timeAgo(Date.now() - scan.t)}掃描）` : "";
-    if (!list.length) {
-      box.innerHTML = `<span class="sub">還沒有掃描結果。板子連上網路後，最多 10 分鐘會上傳一次附近的 Wi-Fi。</span>`;
-      return;
-    }
+    $("nearbyAge").textContent = scan?.t ? timeAgo(Date.now() - scan.t) + "掃描" : "";
     const bars = (r) => (r >= -60 ? "▂▄▆█" : r >= -70 ? "▂▄▆" : r >= -80 ? "▂▄" : "▂");
-    box.innerHTML = list.map((n) => {
+    $("nearby").innerHTML = list.length ? list.map((n) => {
       const has = added.includes(n.s);
       return `<button type="button" class="${has ? "added" : ""}" data-s="${esc(n.s)}" data-lock="${n.lock ? 1 : 0}" ${has ? "disabled" : ""}>
-        ${n.lock ? "🔒" : "🔓"} ${esc(n.s)}<small>${bars(n.r)} ${n.r} dBm${has ? "　已加入" : ""}</small></button>`;
-    }).join("");
+        ${n.lock ? "🔒" : ""} ${esc(n.s)}<small>${bars(n.r)}${has ? "，已加入" : ""}</small></button>`;
+    }).join("") : `<span class="muted" style="font-size:14px">還沒有掃描結果。板子連上網路後，最多 10 分鐘會回報一次。</span>`;
   }
 
   $("nearby").addEventListener("click", (e) => {
@@ -593,117 +605,126 @@
     if (!b) return;
     $("wSsid").value = b.dataset.s;
     $("wPass").value = "";
+    $("wPass").placeholder = b.dataset.lock === "1" ? "輸入密碼" : "開放網路，不用密碼";
     if (b.dataset.lock === "1") $("wPass").focus();
-    else $("wPass").placeholder = "開放網路，不用密碼";
   });
 
   $("wifiList").addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-k]");
     if (!b) return;
-    try { await dbWrite("DELETE", `/deviceWifi/${wifiFor}/${b.dataset.k}.json`); await renderWifi(); }
-    catch (err) { $("wifiMsg").className = "msg err"; $("wifiMsg").textContent = "移除失敗：" + err.message; }
+    try { await dbWrite("DELETE", `/deviceWifi/${wifiFor}/${b.dataset.k}.json`); await renderWifi(); toast("已移除"); }
+    catch (err) { toast("移除失敗：" + err.message); }
   });
 
   $("wifiForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const msg = $("wifiMsg");
     try {
-      await dbWrite("POST", `/deviceWifi/${wifiFor}.json`, { ssid: $("wSsid").value.trim(), pass: $("wPass").value });
-      $("wifiForm").reset();
-      msg.className = "msg ok"; msg.textContent = "已加入，板子下次同步（最多 10 分鐘）後就會記住。";
+      const ssid = $("wSsid").value.trim();
+      await dbWrite("POST", `/deviceWifi/${wifiFor}.json`, { ssid, pass: $("wPass").value });
+      $("wifiForm").reset(); $("wPass").placeholder = "沒有就留空";
       await renderWifi();
+      toast(`已加入「${ssid}」，板子 10 分鐘內會同步`);
     } catch (err) {
-      msg.className = "msg err"; msg.textContent = "加入失敗：" + err.message;
+      $("wifiMsg").className = "msg err"; $("wifiMsg").textContent = "加入失敗：" + err.message;
     }
   });
 
-  $("wifiClose").addEventListener("click", () => { $("wifiPanel").classList.add("hidden"); wifiFor = null; });
-
   // ===== App 通知（Web Push）=====
-  const AI_URL = "https://weather-ai.lg920731.workers.dev";
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
-  const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const pushOK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
   function b64uToBytes(s) {
     const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
     return Uint8Array.from(b, (c) => c.charCodeAt(0));
   }
-
-  function setNotify(text, { on = false, off = false, test = false } = {}) {
-    $("notifyText").textContent = text;
-    $("notifyOn").classList.toggle("hidden", !on);
-    $("notifyOff").classList.toggle("hidden", !off);
-    $("notifyTest").classList.toggle("hidden", !test);
-  }
-
-  async function currentSub() {
-    const reg = await navigator.serviceWorker.ready;
-    return reg.pushManager.getSubscription();
-  }
+  async function currentSub() { return (await navigator.serviceWorker.ready).pushManager.getSubscription(); }
 
   async function refreshNotify() {
-    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-      return setNotify(isIOS && !standalone
-        ? "🔔 iPhone 要先「加入主畫面」，從主畫面打開 App，才能開啟通知。"
-        : "🔔 這個瀏覽器不支援通知。");
+    const sw = $("notifySwitch"), txt = $("notifyText");
+    if (!pushOK) {
+      sw.disabled = true; sw.checked = false;
+      txt.textContent = isIOS && !standalone ? "iPhone 要先「加入主畫面」，從主畫面打開才能開啟" : "這個瀏覽器不支援通知";
+      return $("notifyTest").classList.add("hidden");
     }
     if (Notification.permission === "denied") {
-      return setNotify("🔕 通知被封鎖了。請到手機或瀏覽器的設定，允許這個網站傳送通知。");
+      sw.disabled = true; sw.checked = false;
+      txt.textContent = "通知被關掉了，請到手機設定裡允許「氣象站」傳送通知";
+      return $("notifyTest").classList.add("hidden");
     }
     const sub = await currentSub().catch(() => null);
-    if (sub) setNotify("🔔 通知已開啟：溫濕度超標、裝置離線、每天早上 8 點摘要都會通知你。", { off: true, test: true });
-    else setNotify("🔕 開啟通知後，溫濕度超標或裝置離線時，手機會直接跳出提醒。", { on: true });
+    sw.disabled = false; sw.checked = !!sub;
+    txt.textContent = sub ? "溫濕度超標、裝置離線、每天早上 8 點摘要" : "溫濕度超標或裝置離線時提醒你";
+    $("notifyTest").classList.toggle("hidden", !sub);
   }
 
-  $("notifyOn").addEventListener("click", async () => {
+  $("notifySwitch").addEventListener("change", async (e) => {
+    const sw = e.target;
+    sw.disabled = true;
     try {
-      setNotify("🔔 開啟中…");
-      if ((await Notification.requestPermission()) !== "granted") return refreshNotify();
-      const { publicKey } = await (await fetch(AI_URL + "/push/key")).json();
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(publicKey) });
-      const res = await fetch(AI_URL + "/push/subscribe", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscription: sub.toJSON() }),
-      });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "HTTP " + res.status);
-      await refreshNotify();
+      if (sw.checked) {
+        if ((await Notification.requestPermission()) !== "granted") return;
+        const { publicKey } = await (await fetch(AI_URL + "/push/key")).json().catch(() => ({}));
+        if (!publicKey) throw new Error("伺服器還沒準備好，稍後再試");
+        const sub = await (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(publicKey) });
+        const res = await fetch(AI_URL + "/push/subscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON() }) });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "HTTP " + res.status);
+        toast("通知已開啟");
+      } else {
+        const sub = await currentSub().catch(() => null);
+        if (sub) {
+          await fetch(AI_URL + "/push/unsubscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
+          await sub.unsubscribe().catch(() => {});
+        }
+        toast("通知已關閉");
+      }
     } catch (err) {
-      setNotify("開啟失敗：" + err.message, { on: true });
+      toast("開啟失敗：" + err.message, 4000);
+    } finally {
+      refreshNotify();
     }
-  });
-
-  $("notifyOff").addEventListener("click", async () => {
-    const sub = await currentSub().catch(() => null);
-    if (sub) {
-      await fetch(AI_URL + "/push/unsubscribe", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }),
-      }).catch(() => {});
-      await sub.unsubscribe().catch(() => {});
-    }
-    refreshNotify();
   });
 
   $("notifyTest").addEventListener("click", async () => {
     const sub = await currentSub().catch(() => null);
     if (!sub) return refreshNotify();
-    $("notifyText").textContent = "🔔 傳送中…";
-    const res = await fetch(AI_URL + "/push/test", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }),
-    }).catch(() => null);
+    const res = await fetch(AI_URL + "/push/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => null);
     const d = res ? await res.json().catch(() => ({})) : {};
-    $("notifyText").textContent = res?.ok ? "🔔 已送出，幾秒內手機會跳出通知。" : "傳送失敗：" + (d.error || "請稍後再試");
+    toast(res?.ok ? "已送出，幾秒內會跳出通知" : "傳送失敗：" + (d.error || "稍後再試"));
   });
 
-  // ===== 啟動 =====
-  loadDevices();
-  setInterval(renderAll, 15000);       // 「幾分鐘前」、在線狀態定時更新
-  setInterval(loadDevices, 5 * 60 * 1000);   // 每 5 分鐘檢查有沒有新增 / 刪除的裝置
-  refresh().catch(() => {});           // 之前登入過就自動登入
-
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+  // ===== 外觀 =====
+  function renderThemeSeg() {
+    const cur = Theme.get();
+    $("themeSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === cur));
   }
+  $("themeSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b) return;
+    Theme.set(b.dataset.v);
+    renderThemeSeg();
+    renderAll();
+  });
+  renderThemeSeg();
+
+  // ===== 啟動 =====
+  // 先畫上次記住的數據，打開 App 的瞬間就有畫面
+  try {
+    for (const id of JSON.parse(localStorage.getItem("deviceIds") || "[]")) {
+      devices[id] = {
+        info: JSON.parse(localStorage.getItem("devInfo:" + id) || "null"),
+        latest: JSON.parse(localStorage.getItem("lastLatest:" + id) || "null"),
+      };
+    }
+    if (Object.keys(devices).length) renderAll();
+  } catch {}
+  loadDevices();
+  setInterval(renderAll, 15000);
+  setInterval(loadDevices, 5 * 60 * 1000);
+  addEventListener("online", loadDevices);
+  addEventListener("offline", renderAll);
+  refresh().catch(() => {}).finally(renderAdmin);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   refreshNotify();
 </script>
 </body>

@@ -1,0 +1,166 @@
+/* =====================================================================
+   環境監測站：共用樣式（首頁、裝置頁都用這份）
+   配色：清晨的灰藍天空 + 港口深藍字；綠＝舒適、橘＝熱、藍＝濕、紅＝警報
+   ===================================================================== */
+:root {
+  --bg: #eef2f6;
+  --surface: #ffffff;
+  --sunken: #f4f7fa;
+  --ink: #12263a;
+  --muted: #5d6b7a;
+  --line: #dbe3eb;
+  --comfort: #1f9d7a;
+  --heat: #e8772e;
+  --damp: #2f6fd6;
+  --alert: #d93a3a;
+  --pres: #7a5af0;
+  --lux: #c9921a;
+  --tab-h: 64px;
+  --radius-lg: 22px;
+  --radius-md: 14px;
+  --shadow: 0 1px 2px rgba(18, 38, 58, .06), 0 6px 20px rgba(18, 38, 58, .05);
+
+  /* 舊名稱（圖表和舊程式碼還在用）*/
+  --temp: var(--heat);
+  --humi: var(--damp);
+  --text: var(--ink);
+  --card: var(--surface);
+  --ok: var(--comfort);
+  --warn: var(--alert);
+  --warn-bg: color-mix(in srgb, var(--alert) 10%, var(--surface));
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1823; --surface: #152433; --sunken: #1a2c3d; --ink: #e5edf4; --muted: #8fa1b3; --line: #233a4f;
+    --comfort: #3cc29b; --heat: #f39a55; --damp: #6a9cf0; --alert: #f06a6a; --pres: #a28cf7; --lux: #e2b04a;
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1823; --surface: #152433; --sunken: #1a2c3d; --ink: #e5edf4; --muted: #8fa1b3; --line: #233a4f;
+  --comfort: #3cc29b; --heat: #f39a55; --damp: #6a9cf0; --alert: #f06a6a; --pres: #a28cf7; --lux: #e2b04a;
+  --shadow: none;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-size: 16px; line-height: 1.55;
+  background: var(--bg); color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; color: inherit; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--damp); outline-offset: 2px; border-radius: 6px; }
+
+/* 數字：窄體、像氣象儀錶 */
+.num {
+  font-family: "Barlow Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+  font-variant-numeric: tabular-nums; letter-spacing: .01em;
+}
+
+.wrap {
+  max-width: 720px; margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 18px) 18px calc(var(--tab-h) + env(safe-area-inset-bottom) + 28px);
+}
+.muted { color: var(--muted); }
+.hidden { display: none !important; }
+
+/* ---------- 狀態點 ---------- */
+.state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.state i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.state.live { color: var(--comfort); }
+.state.live i { background: var(--comfort); box-shadow: 0 0 0 3px color-mix(in srgb, var(--comfort) 22%, transparent); }
+.state.off { color: var(--alert); }
+.state.off i { background: var(--alert); }
+
+/* ---------- 舒適度判斷的語氣顏色 ---------- */
+.tone-ok   { --tone: var(--comfort); }
+.tone-damp { --tone: var(--damp); }
+.tone-dry  { --tone: var(--lux); }
+.tone-heat { --tone: var(--heat); }
+.tone-cold { --tone: var(--damp); }
+.tone-off  { --tone: var(--muted); }
+.verdict { color: var(--tone, var(--ink)); font-weight: 650; }
+
+/* ---------- 按鈕 ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 0; border-radius: 12px; padding: 11px 18px; font-weight: 600; cursor: pointer;
+  background: var(--ink); color: var(--surface);
+}
+.btn.soft { background: var(--sunken); color: var(--ink); }
+.btn.danger { background: var(--alert); color: #fff; }
+.btn:disabled { opacity: .5; cursor: default; }
+.link { border: 0; background: none; padding: 0; color: var(--damp); cursor: pointer; font-weight: 600; }
+
+/* ---------- 表單 ---------- */
+.field { display: block; margin-bottom: 12px; }
+.field span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+.field input, .field select {
+  width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--sunken); font-size: 16px;   /* 16px 以上 iPhone 才不會自動放大 */
+}
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.msg { font-size: 14px; margin-top: 8px; min-height: 1.2em; }
+.msg.err { color: var(--alert); }
+.msg.ok { color: var(--comfort); }
+code, pre { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 13px; }
+pre { background: var(--sunken); border-radius: 10px; padding: 10px 12px; overflow-x: auto; margin: 8px 0; }
+
+/* ---------- 底部選單 ---------- */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: flex; justify-content: center; gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--line);
+}
+.tabbar a, .tabbar button {
+  flex: 0 1 160px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  border: 0; background: none; color: var(--muted); text-decoration: none; font-size: 12px; cursor: pointer; padding: 4px 0;
+}
+.tabbar svg { width: 24px; height: 24px; }
+.tabbar .on { color: var(--ink); font-weight: 650; }
+
+/* ---------- 底部彈出面板（sheet）---------- */
+.sheet-back {
+  position: fixed; inset: 0; z-index: 40; background: rgba(8, 18, 28, .38);
+  opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; margin: 0 auto; max-width: 560px;
+  max-height: 88vh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface); border-radius: 24px 24px 0 0;
+  padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
+  transform: translateY(105%); visibility: hidden;
+  transition: transform .28s cubic-bezier(.2, .8, .2, 1), visibility 0s .28s;
+}
+.sheet::before { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 14px; }
+.sheet h2 { font-size: 20px; margin: 0 0 4px; }
+.sheet .lead { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+body.sheet-open .sheet-back { opacity: 1; pointer-events: auto; }
+body.sheet-open .sheet.open { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+
+/* ---------- 提示訊息（toast）---------- */
+.toast {
+  position: fixed; left: 50%; z-index: 60; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 16px);
+  transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 12px; font-size: 14px;
+  max-width: calc(100vw - 40px); transition: opacity .2s, transform .2s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- 舒適度圖（溫度 × 濕度）---------- */
+.comfort svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

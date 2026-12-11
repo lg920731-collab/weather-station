@@ -2,7 +2,7 @@
 //  Service Worker：讓網站可以「加入主畫面」當 App 用，沒網路時也能打開
 //  改了網頁或圖示後，把 CACHE 的版本號 +1，手機就會更新
 // =====================================================================
-const CACHE = "weather-app-v4";
+const CACHE = "weather-app-v5";
 
 // App 外殼：打開 App 一定需要的檔案
 const SHELL = [
@@ -13,6 +13,8 @@ const SHELL = [
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png",
+  "./app.css",
+  "./app.js",
 ];
 // 圖表函式庫在外部網站：盡量存，存不到也不影響安裝
 const EXTRA = ["https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"];

@@ -2,9 +2,9 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>環境監測站</title>
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#eef2f6">
   <!-- PWA：讓網站可以「加入主畫面」，像 App 一樣全螢幕打開 -->
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -13,196 +13,110 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="氣象站">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/500.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/600.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js"></script>
   <style>
-    :root {
-      --bg: #f4f6f9;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --line: #e2e8f0;
-      --ok: #16a34a;
-      --warn: #dc2626;
-      --warn-bg: #fef2f2;
-      --temp: #ea580c;
-      --humi: #0284c7;
-      --pres: #7c3aed;
-      --lux: #ca8a04;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0b1120;
-        --card: #131c2e;
-        --text: #e2e8f0;
-        --muted: #94a3b8;
-        --line: #1e293b;
-        --warn-bg: #3b1218;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      -webkit-font-smoothing: antialiased;
-    }
-    main { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px; }
+    .wrap { padding-bottom: calc(env(safe-area-inset-bottom) + 32px); }
 
-    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    h1 { font-size: 24px; margin: 0; letter-spacing: 0.02em; }
-    .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
-    .back { display: inline-block; color: var(--humi); text-decoration: none; font-size: 14px; margin-bottom: 6px; }
+    /* ---------- 頂部 ---------- */
+    .bar { display: flex; align-items: center; justify-content: space-between; margin: 0 -4px 10px; }
+    .back { display: inline-flex; align-items: center; gap: 2px; text-decoration: none; color: var(--damp); font-weight: 600; padding: 6px 4px; }
+    .back span { font-size: 26px; line-height: 1; margin-top: -3px; }
 
-    .status {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 6px 12px; border-radius: 999px;
-      background: var(--card); border: 1px solid var(--line);
-      font-size: 14px; white-space: nowrap;
-    }
-    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
-    .status.live .dot { background: var(--ok); box-shadow: 0 0 0 0 rgba(22,163,74,.6); animation: pulse 2s infinite; }
-    .status.offline .dot { background: var(--warn); }
-    @keyframes pulse {
-      0%   { box-shadow: 0 0 0 0 rgba(22,163,74,.55); }
-      70%  { box-shadow: 0 0 0 8px rgba(22,163,74,0); }
-      100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); }
-    }
+    /* ---------- 主畫面：大溫度 + 一句話 + 舒適度圖 ---------- */
+    .hero h1 { font-size: 26px; margin: 0; line-height: 1.25; }
+    .hero .sub { color: var(--muted); font-size: 14px; }
+    .hero-grid { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 14px; align-items: center; }
+    @media (min-width: 620px) { .hero-grid { grid-template-columns: 1fr 320px; } }
+    .big { font-size: 104px; font-weight: 600; line-height: .9; letter-spacing: -.01em; }
+    .big small { font-size: 36px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+    .hero .verdict { font-size: 22px; margin-top: 12px; }
+    .hero .tip { color: var(--muted); font-size: 16px; margin-top: 2px; max-width: 30em; }
+    .comfort-note { font-size: 13px; color: var(--muted); margin-top: 6px; text-align: center; }
 
-    .alert {
-      display: none; margin-top: 20px; padding: 14px 16px; border-radius: 12px;
-      background: var(--warn-bg); color: var(--warn); font-weight: 600;
-      border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
-    }
-    .alert.show { display: block; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+    .metric { background: var(--surface); border-radius: var(--radius-md); padding: 12px 14px; box-shadow: var(--shadow); }
+    .metric > span { font-size: 13px; color: var(--muted); }
+    .metric b { display: block; font-size: 30px; font-weight: 600; line-height: 1.1; margin-top: 2px; }
+    .metric b small { font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 2px; font-family: inherit; }
+    .metric em { display: block; font-style: normal; font-size: 12px; color: var(--muted); margin-top: 2px; min-height: 1.3em; }
+    .metric.bad em { color: var(--tone); font-weight: 600; }
 
-    .grid {
-      display: grid; gap: 14px; margin-top: 20px;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    @media (min-width: 720px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-
-    .card {
-      background: var(--card); border: 1px solid var(--line); border-radius: 16px;
-      padding: 16px; position: relative; overflow: hidden;
-    }
-    .card::before {
-      content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent);
-    }
-    .card.bad { border-color: var(--warn); }
-    .card.bad::before { background: var(--warn); }
-    .label { color: var(--muted); font-size: 14px; }
-    .value {
-      font-size: clamp(30px, 8.6vw, 40px); font-weight: 700; line-height: 1.1; margin-top: 8px;
-      font-variant-numeric: tabular-nums; display: flex; align-items: baseline; flex-wrap: wrap;
-    }
-    .unit { font-size: 16px; font-weight: 500; color: var(--muted); margin-left: 4px; }
-    .note { font-size: 13px; margin-top: 8px; color: var(--muted); min-height: 1.2em; }
-    .card.bad .note { color: var(--warn); font-weight: 600; }
-
-    .panel {
-      margin-top: 20px; background: var(--card); border: 1px solid var(--line);
-      border-radius: 16px; padding: 18px 16px 12px;
-    }
+    /* ---------- 區塊（AI、歷史）---------- */
+    .panel { margin-top: 18px; background: var(--surface); border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow); }
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     h2 { font-size: 18px; margin: 0; }
-    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
-    .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
-    .seg button {
-      border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px;
-      padding: 6px 11px; border-radius: 7px; cursor: pointer;
-    }
-    .seg button.on { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-    .range-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-    .range-row input[type=range] { flex: 1; accent-color: var(--humi); height: 28px; }
-    .range-label { min-width: 7.5em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .range-ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin: -2px 7.9em 0 2px; }
-    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
-    .stat { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
-    .stat .k { color: var(--muted); font-size: 12px; }
-    .stat .v { font-size: clamp(13px, 3.8vw, 17px); white-space: nowrap; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
-    .chart-wrap { position: relative; height: 280px; margin-top: 12px; }
-    .hint { color: var(--muted); font-size: 13px; text-align: center; padding: 6px 0 2px; min-height: 1.4em; }
-
-    .ai-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .badge {
-      font-size: 12px; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
-      background: color-mix(in srgb, var(--pres) 15%, transparent); color: var(--pres); font-weight: 600;
-    }
-    .badge.rule { background: color-mix(in srgb, var(--lux) 18%, transparent); color: var(--lux); }
-    .advice { margin-top: 12px; font-size: 16px; line-height: 1.75; white-space: pre-wrap; min-height: 3.5em; }
+    .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; white-space: nowrap; background: var(--sunken); color: var(--muted); font-weight: 600; }
+    .badge.rule { color: var(--lux); }
+    .advice { margin-top: 10px; font-size: 16px; line-height: 1.8; white-space: pre-wrap; min-height: 3.5em; }
     .advice.loading, .answer.loading { color: var(--muted); }
-    .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 13px; }
-    .link-btn { background: none; border: 0; color: var(--humi); font: inherit; font-size: 13px; cursor: pointer; padding: 0; }
+    .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 13px; }
+    .link-btn { background: none; border: 0; color: var(--damp); font-size: 14px; font-weight: 600; cursor: pointer; padding: 0; }
     .link-btn:disabled { color: var(--muted); cursor: default; }
     .divider { border: 0; border-top: 1px solid var(--line); margin: 16px 0 14px; }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip {
-      border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 14px;
-      padding: 6px 12px; border-radius: 999px; cursor: pointer;
-    }
-    .chip:hover { border-color: var(--humi); }
-    .ask-row { display: flex; gap: 8px; margin-top: 10px; }
-    .ask-row input {
-      flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 10px;
-      border: 1px solid var(--line); background: var(--bg); color: var(--text);
-    }
-    .ask-row button {
-      font: inherit; font-size: 15px; font-weight: 600; padding: 10px 16px; border-radius: 10px; border: 0;
-      background: var(--humi); color: #fff; cursor: pointer; white-space: nowrap;
-    }
+    .chip { border: 0; background: var(--sunken); font-size: 14px; padding: 8px 13px; border-radius: 999px; cursor: pointer; }
+    .ask-row { display: flex; gap: 8px; margin-top: 12px; }
+    .ask-row input { flex: 1; min-width: 0; font-size: 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--sunken); }
+    .ask-row button { font-size: 15px; font-weight: 600; padding: 0 18px; border-radius: 12px; border: 0; background: var(--ink); color: var(--surface); cursor: pointer; white-space: nowrap; }
     .ask-row button:disabled { opacity: .5; cursor: default; }
-    .answer {
-      display: none; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg);
-      line-height: 1.75; white-space: pre-wrap;
-    }
+    .answer { display: none; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--sunken); line-height: 1.8; white-space: pre-wrap; }
     .answer.show { display: block; }
     .answer .q { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
-    .answer.error { color: var(--warn); }
+    .answer.error { color: var(--alert); }
 
-    footer { margin-top: 28px; color: var(--muted); font-size: 13px; line-height: 1.7; }
-    footer code { font-size: 12px; }
+    .seg { display: inline-flex; background: var(--sunken); border-radius: 10px; padding: 3px; }
+    .seg button { border: 0; background: transparent; color: var(--muted); font-size: 14px; padding: 6px 11px; border-radius: 8px; cursor: pointer; }
+    .seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+    .range-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+    .range-row input[type=range] { flex: 1; accent-color: var(--ink); height: 28px; }
+    .range-label { min-width: 7.5em; text-align: right; font-weight: 650; }
+    .range-ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin: -2px 7.9em 0 2px; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+    .stat { background: var(--sunken); border-radius: 12px; padding: 8px 10px; }
+    .stat .k { color: var(--muted); font-size: 12px; }
+    .stat .v { font-size: clamp(14px, 4vw, 18px); white-space: nowrap; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .chart-wrap { position: relative; height: 260px; margin-top: 12px; }
+    .hint { color: var(--muted); font-size: 13px; text-align: center; padding: 6px 0 2px; min-height: 1.4em; }
+
+    footer { margin-top: 22px; color: var(--muted); font-size: 13px; line-height: 1.7; text-align: center; }
+    @media (max-width: 380px) { .big { font-size: 88px; } .metric b { font-size: 26px; } }
   </style>
 </head>
 <body>
-<main>
-  <header>
-    <div>
-      <a class="back" href="./">← 所有裝置</a>
-      <h1 id="devName">🌤️ 環境監測站</h1>
-      <div class="sub" id="devSub">ESP8266 + DHT11 / BMP180 / BH1750</div>
-      <div class="sub" id="devNet"></div>
-    </div>
-    <div id="status" class="status"><span class="dot"></span><span id="statusText">連線中…</span></div>
+<main class="wrap">
+  <header class="bar">
+    <a class="back" href="./"><span>‹</span>裝置</a>
+    <span id="status" class="state"><i></i><span id="statusText">連線中…</span></span>
   </header>
 
-  <div id="alert" class="alert"></div>
-
-  <section class="grid">
-    <div class="card" id="card-temp" style="--accent: var(--temp)">
-      <div class="label">溫度</div>
-      <div class="value"><span id="temp">--</span><span class="unit">°C</span></div>
-      <div class="note" id="note-temp"></div>
+  <section class="hero tone-off" id="hero">
+    <h1 id="devName">讀取中…</h1>
+    <div class="sub" id="devSub"></div>
+    <div class="sub" id="devNet"></div>
+    <div class="hero-grid">
+      <div>
+        <div class="big num"><span id="temp">--</span><small>°C</small></div>
+        <div class="verdict" id="verdict"></div>
+        <div class="tip" id="tip"></div>
+      </div>
+      <div>
+        <div class="comfort" id="comfortBig"></div>
+        <div class="comfort-note">綠色虛線框是舒適範圍（20～30°C、濕度 40～60%）</div>
+      </div>
     </div>
-    <div class="card" id="card-humi" style="--accent: var(--humi)">
-      <div class="label">濕度</div>
-      <div class="value"><span id="humi">--</span><span class="unit">%</span></div>
-      <div class="note" id="note-humi"></div>
-    </div>
-    <div class="card" style="--accent: var(--pres)">
-      <div class="label">氣壓</div>
-      <div class="value"><span id="pres">--</span><span class="unit">hPa</span></div>
-      <div class="note" id="note-pres"></div>
-    </div>
-    <div class="card" style="--accent: var(--lux)">
-      <div class="label">光照</div>
-      <div class="value"><span id="lux">--</span><span class="unit">lx</span></div>
-      <div class="note" id="note-lux"></div>
+    <div class="metrics">
+      <div class="metric" id="card-humi"><span>濕度</span><b class="num"><span id="humi">--</span><small>%</small></b><em id="note-humi"></em></div>
+      <div class="metric"><span>氣壓</span><b class="num"><span id="pres">--</span><small>hPa</small></b><em id="note-pres"></em></div>
+      <div class="metric"><span>光照</span><b class="num"><span id="lux">--</span><small>lx</small></b><em id="note-lux"></em></div>
     </div>
   </section>
 
   <section class="panel" id="aiPanel">
     <div class="ai-head">
-      <h2>🤖 AI 環境建議</h2>
+      <h2>AI 建議</h2>
       <span class="badge" id="aiBadge" hidden>Gemini</span>
     </div>
     <div class="advice loading" id="advice">AI 正在分析目前的環境…</div>
@@ -228,7 +142,7 @@
 
   <section class="panel">
     <div class="panel-head">
-      <h2>📈 歷史趨勢</h2>
+      <h2>歷史趨勢</h2>
       <div class="controls">
         <div class="seg" id="metricSeg">
           <button data-m="temp" class="on">溫度</button>
@@ -253,10 +167,7 @@
     <div class="hint" id="chartHint">載入中…</div>
   </section>
 
-  <footer>
-    <div>最後更新：<span id="updated">--</span></div>
-    <div>資料每分鐘更新一次，存放在 Firebase Realtime Database。</div>
-  </footer>
+  <footer>最後更新 <span id="updated">--</span><br>裝置每分鐘上傳一次數據</footer>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
@@ -266,12 +177,7 @@
   // 要看哪一台裝置：網址 device.html?id=station-01
   const DEVICE = new URLSearchParams(location.search).get("id") || "station-01";
   const DEV_URL = `${DB_URL}/devices/${encodeURIComponent(DEVICE)}`;
-  // 警戒範圍：要和 ESP8266 main.cpp 最上面的 TEMP_MIN / TEMP_MAX / HUMI_MIN / HUMI_MAX 一樣
-  const LIMITS = {
-    temp: { min: 20, max: 30 },
-    humi: { min: 40, max: 60 },
-  };
-  const OFFLINE_AFTER_MS = 3 * 60 * 1000;   // 超過 3 分鐘沒有新資料，就當作裝置離線
+  // 警戒範圍 LIMITS、離線時間 OFFLINE_AFTER_MS 在 app.js（首頁、裝置頁共用）
   const AI_URL = "https://weather-ai.lg920731.workers.dev";   // Cloudflare Worker（金鑰藏在那裡）
 
   // ===== 畫面更新 =====
@@ -298,73 +204,39 @@
     return "陽光直射";
   }
 
-  function timeAgo(ms) {
-    const s = Math.max(0, Math.round(ms / 1000));
-    if (s < 60) return s + " 秒前";
-    const m = Math.round(s / 60);
-    if (m < 60) return m + " 分鐘前";
-    const h = Math.round(m / 60);
-    if (h < 24) return h + " 小時前";
-    return Math.round(h / 24) + " 天前";
-  }
-
   function render() {
     if (!latest) return;
     try { localStorage.setItem("lastLatest:" + DEVICE, JSON.stringify(latest)); } catch {}   // 記住最後一筆，沒網路時還能顯示
-    // 目前連的 Wi-Fi（板子每次上傳都會回報）
-    if (latest.ssid) {
-      const r = latest.rssi;
-      const q = typeof r !== "number" ? "" : r >= -60 ? "訊號很好" : r >= -70 ? "訊號良好" : r >= -80 ? "訊號普通" : "訊號微弱";
-      $("devNet").textContent = `📶 ${latest.ssid}${q ? `　${q}（${r} dBm）` : ""}`;
-    } else {
-      $("devNet").textContent = "";
-    }
+    $("devNet").textContent = latest.ssid ? `📶 ${latest.ssid}，${signalText(latest.rssi)}` : "";
     $("temp").textContent = fmt(latest.temp, 1);
     $("humi").textContent = fmt(latest.humi, 0);
-    $("pres").textContent = fmt(latest.pres, 1);
+    $("pres").textContent = fmt(latest.pres, 0);
     $("lux").textContent  = fmt(latest.lux, 0);
 
-    const problems = [];
-    for (const key of ["temp", "humi"]) {
-      const lv = level(latest[key], LIMITS[key]);
-      const card = $("card-" + key);
-      const lim = LIMITS[key];
-      const unit = key === "temp" ? "°C" : "%";
-      const name = key === "temp" ? "溫度" : "濕度";
-      card.classList.toggle("bad", lv === "high" || lv === "low");
-      if (lv === "high") {
-        $("note-" + key).textContent = `偏高（上限 ${lim.max}${unit}）`;
-        problems.push(`${name}偏高`);
-      } else if (lv === "low") {
-        $("note-" + key).textContent = `偏低（下限 ${lim.min}${unit}）`;
-        problems.push(`${name}偏低`);
-      } else if (lv === "ok") {
-        $("note-" + key).textContent = `正常（${lim.min}～${lim.max}${unit}）`;
-      }
-    }
+    const lv = level(latest.humi, LIMITS.humi);
+    $("card-humi").classList.toggle("bad", lv === "high" || lv === "low");
+    $("note-humi").textContent = lv === "high" ? `超過 ${LIMITS.humi.max}%` : lv === "low" ? `低於 ${LIMITS.humi.min}%` : lv ? "剛好" : "";
     $("note-lux").textContent = luxText(latest.lux);
-
-    const alert = $("alert");
-    alert.classList.toggle("show", problems.length > 0);
-    alert.textContent = problems.length ? "⚠️ 警報：" + problems.join("、") : "";
-
     renderTime();
   }
 
   function renderTime() {
     if (!latest || typeof latest.t !== "number") return;
     const age = Date.now() - latest.t;
-    const when = new Date(latest.t).toLocaleString("zh-TW", { hour12: false });
-    $("updated").textContent = `${when}（${timeAgo(age)}）`;
+    const offline = age > OFFLINE_AFTER_MS;
+    $("updated").textContent = `${new Date(latest.t).toLocaleString("zh-TW", { hour12: false })}（${timeAgo(age)}）`;
 
     const status = $("status");
-    const offline = age > OFFLINE_AFTER_MS;
-    status.classList.toggle("live", !offline);
-    status.classList.toggle("offline", offline);
-    $("statusText").textContent = !navigator.onLine
-      ? "手機沒有網路，顯示最後一筆數據"
-      : offline ? `裝置離線（${timeAgo(age)}）` : "即時";
-    if (!navigator.onLine) { status.classList.remove("live"); status.classList.add("offline"); }
+    status.classList.toggle("live", !offline && navigator.onLine);
+    status.classList.toggle("off", offline || !navigator.onLine);
+    $("statusText").textContent = !navigator.onLine ? "手機沒有網路" : offline ? `離線 ${timeAgo(age).replace("前", "")}` : "即時";
+
+    // 一句話 + 舒適度圖
+    const v = verdictOf(latest, { online: !offline });
+    $("hero").className = "hero tone-" + v.tone;
+    $("verdict").textContent = v.title;
+    $("tip").textContent = !navigator.onLine ? "手機沒有網路，這是最後一次看到的數據。" : v.tip;
+    $("comfortBig").innerHTML = comfortSVG(latest.temp, latest.humi, { large: true, tone: v.tone });
   }
 
   // ===== 讀取資料 =====
@@ -414,7 +286,7 @@
       const info = await (await fetch(DEV_URL + "/info.json")).json();
       if (!info) { $("devName").textContent = "找不到這台裝置"; $("devSub").textContent = "ID：" + DEVICE; return; }
       $("devName").textContent = (info.emoji || "📟") + " " + info.name;
-      $("devSub").textContent = [info.location, info.board, info.simulated ? "模擬裝置" : null].filter(Boolean).join("　·　") || "ID：" + DEVICE;
+      $("devSub").textContent = [info.location, info.simulated ? "模擬裝置" : info.board].filter(Boolean).join("，");
       document.title = info.name + "｜環境監測站";
     } catch {}
   })();

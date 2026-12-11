@@ -1,0 +1,154 @@
+// =====================================================================
+//  環境監測站：共用小工具（首頁、裝置頁都用這份）
+//  - 深淺色主題、舒適度圖、白話的環境判斷、提示訊息、底部面板
+// =====================================================================
+
+// 主題：auto（跟系統）/ light / dark，存在這台手機
+const Theme = {
+  get() { try { return localStorage.getItem("theme") || "auto"; } catch { return "auto"; } },
+  set(v) {
+    try { localStorage.setItem("theme", v); } catch {}
+    Theme.apply();
+  },
+  apply() {
+    const v = Theme.get();
+    if (v === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", v);
+    const dark = v === "dark" || (v === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0d1823" : "#eef2f6");
+  },
+};
+Theme.apply();
+
+// 警戒範圍：要和 ESP8266 main.cpp、Worker 一致
+const LIMITS = { temp: { min: 20, max: 30 }, humi: { min: 40, max: 60 } };
+const OFFLINE_AFTER_MS = 3 * 60 * 1000;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtNum = (v, d = 1) => (typeof v === "number" && isFinite(v) ? v.toFixed(d) : "--");
+
+function timeAgo(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return "剛剛";
+  const m = Math.round(s / 60); if (m < 60) return m + " 分鐘前";
+  const h = Math.round(m / 60); if (h < 24) return h + " 小時前";
+  return Math.round(h / 24) + " 天前";
+}
+
+// 把數字翻成一句人話：「有點潮濕」＋ 一個建議
+function verdictOf(l, { online = true } = {}) {
+  if (!l || typeof l.temp !== "number") return { tone: "off", title: "還沒有資料", tip: "裝置連上網路後，一分鐘內就會出現數據。" };
+  if (!online) return { tone: "off", title: "裝置離線", tip: "最後一筆是 " + timeAgo(Date.now() - l.t) + "。檢查電源或 Wi-Fi。" };
+  const { temp, humi, lux } = l;
+  const issues = [];
+  if (humi > 70) issues.push({ tone: "damp", t: "太潮濕了", tip: "開除濕機或冷氣除濕，衣服和牆面容易發霉。" });
+  else if (humi > LIMITS.humi.max) issues.push({ tone: "damp", t: "有點潮濕", tip: "可以開除濕機，或開窗讓空氣流通。" });
+  else if (humi < LIMITS.humi.min) issues.push({ tone: "dry", t: "有點乾燥", tip: "記得多喝水，可以開加濕器。" });
+  if (temp > LIMITS.temp.max) issues.push({ tone: "heat", t: "偏熱", tip: "開電扇或冷氣，多補充水分。" });
+  else if (temp < LIMITS.temp.min) issues.push({ tone: "cold", t: "偏涼", tip: "加件衣服，注意保暖。" });
+  if (issues.length) return { tone: issues[0].tone, title: issues.map((i) => i.t).join("又"), tip: issues[0].tip, bad: true };
+  const h = new Date().getHours();
+  if (typeof lux === "number" && lux < 50 && h >= 7 && h < 22) return { tone: "ok", title: "舒適", tip: "溫濕度剛好，不過光線有點暗，看書記得開燈。" };
+  return { tone: "ok", title: "舒適", tip: "溫度和濕度都剛剛好。" };
+}
+
+function signalText(rssi) {
+  if (typeof rssi !== "number") return "";
+  return rssi >= -60 ? "訊號很好" : rssi >= -70 ? "訊號良好" : rssi >= -80 ? "訊號普通" : "訊號微弱";
+}
+
+// 舒適度圖：橫軸溫度、縱軸濕度，綠色框是舒適範圍，點是現在
+//   large = 裝置頁的大圖（有刻度和文字）
+function comfortSVG(temp, humi, { large = false, tone = "ok" } = {}) {
+  // 只畫有意義的範圍，舒適區才看得清楚
+  const T0 = 12, T1 = 38, H0 = 20, H1 = 95;
+  const W = large ? 320 : 120, H = large ? 220 : 88;
+  const pad = large ? { l: 34, r: 12, t: 12, b: 28 } : { l: 12, r: 12, t: 12, b: 12 };
+  const x = (t) => pad.l + ((Math.min(T1, Math.max(T0, t)) - T0) / (T1 - T0)) * (W - pad.l - pad.r);
+  const y = (h) => pad.t + (1 - (Math.min(H1, Math.max(H0, h)) - H0) / (H1 - H0)) * (H - pad.t - pad.b);
+  const zx = x(LIMITS.temp.min), zw = x(LIMITS.temp.max) - zx;
+  const zy = y(LIMITS.humi.max), zh = y(LIMITS.humi.min) - zy;
+  const has = typeof temp === "number" && typeof humi === "number";
+  const dotColor = `var(--${tone === "ok" ? "comfort" : tone === "heat" ? "heat" : tone === "dry" ? "lux" : tone === "off" ? "muted" : "damp"})`;
+  const label = has ? `舒適度圖：溫度 ${temp}°C、濕度 ${humi}%，${tone === "ok" ? "在" : "不在"}舒適範圍內` : "舒適度圖：沒有資料";
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">`;
+  s += `<rect x="0" y="0" width="${W}" height="${H}" rx="${large ? 16 : 12}" fill="var(--sunken)"/>`;
+  s += `<rect x="${zx}" y="${zy}" width="${zw}" height="${zh}" rx="${large ? 8 : 5}" fill="var(--comfort)" fill-opacity=".14" stroke="var(--comfort)" stroke-opacity=".6" stroke-dasharray="${large ? "4 3" : "3 2"}"/>`;
+  if (large) {
+    s += `<text x="${zx + zw / 2}" y="${zy + zh / 2 + 4}" text-anchor="middle" font-size="12" fill="var(--comfort)" font-weight="600">舒適</text>`;
+    for (const t of [15, 20, 25, 30, 35]) s += `<text x="${x(t)}" y="${H - 9}" text-anchor="middle" font-size="11" fill="var(--muted)">${t}°</text>`;
+    for (const h of [30, 40, 60, 80]) s += `<text x="${pad.l - 7}" y="${y(h) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${h}%</text>`;
+  } else {
+    // 四個邊寫上方向，小圖也看得懂：往右＝熱、往上＝濕
+    const f = `font-size="8.5" fill="var(--muted)"`;
+    s += `<text x="${W / 2}" y="9" text-anchor="middle" ${f}>濕</text>`;
+    s += `<text x="${W / 2}" y="${H - 3}" text-anchor="middle" ${f}>乾</text>`;
+    s += `<text x="5" y="${H / 2 + 3}" text-anchor="middle" ${f}>冷</text>`;
+    s += `<text x="${W - 5}" y="${H / 2 + 3}" text-anchor="middle" ${f}>熱</text>`;
+  }
+  if (has) {
+    const cx = x(temp), cy = y(humi), r = large ? 8 : 5;
+    s += `<circle cx="${cx}" cy="${cy}" r="${r * 2.2}" fill="${dotColor}" fill-opacity=".2"/>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${dotColor}" stroke="var(--surface)" stroke-width="2"/>`;
+  }
+  return s + "</svg>";
+}
+
+// 提示訊息
+function toast(text, ms = 2600) {
+  let el = document.getElementById("toast");
+  if (!el) { el = document.createElement("div"); el.id = "toast"; el.className = "toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), ms);
+}
+
+// 底部面板：Sheet.open("sheetId") / Sheet.close()
+const Sheet = {
+  open(id) {
+    Sheet.close(true);
+    let back = document.getElementById("sheetBack");
+    if (!back) {
+      back = document.createElement("div"); back.id = "sheetBack"; back.className = "sheet-back";
+      back.addEventListener("click", () => Sheet.close());
+      document.body.appendChild(back);
+    }
+    const el = document.getElementById(id);
+    el.classList.add("open");
+    document.body.classList.add("sheet-open");
+    setTimeout(() => el.querySelector("input:not([type=hidden]), select, button")?.focus({ preventScroll: true }), 300);
+  },
+  close(quiet) {
+    document.querySelectorAll(".sheet.open").forEach((s) => s.classList.remove("open"));
+    if (!quiet) document.body.classList.remove("sheet-open");
+  },
+};
+addEventListener("keydown", (e) => { if (e.key === "Escape") Sheet.close(); });
+
+// 自己做的確認視窗（取代 confirm()，比較好看，也不會卡住瀏覽器）
+function askConfirm({ title, text, ok = "確定", danger = false }) {
+  return new Promise((resolve) => {
+    let el = document.getElementById("confirmSheet");
+    if (!el) {
+      el = document.createElement("div"); el.id = "confirmSheet"; el.className = "sheet"; el.setAttribute("role", "dialog");
+      document.body.appendChild(el);
+    }
+    el.innerHTML = `<h2>${esc(title)}</h2><p class="lead">${esc(text)}</p>
+      <div style="display:grid; gap:10px"><button class="btn ${danger ? "danger" : ""}" data-v="1">${esc(ok)}</button>
+      <button class="btn soft" data-v="0">取消</button></div>`;
+    const done = (v) => { Sheet.close(); el.onclick = null; document.getElementById("sheetBack").onclick = null; resolve(v); };
+    el.onclick = (e) => { const b = e.target.closest("button[data-v]"); if (b) done(b.dataset.v === "1"); };
+    Sheet.open("confirmSheet");
+    document.getElementById("sheetBack").onclick = () => done(false);
+  });
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "夜深了" : h < 11 ? "早安" : h < 14 ? "午安" : h < 18 ? "下午好" : "晚安";
+}
+
+function todayText() {
+  return new Date().toLocaleDateString("zh-TW", { month: "long", day: "numeric", weekday: "long" });
+}
