@@ -65,6 +65,12 @@
     .wlist li { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border: 1px solid var(--line);
                 border-radius: 10px; margin-bottom: 6px; }
     .wlist li button { border: 0; background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 3px 8px; cursor: pointer; }
+    .nearby { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+    .nearby button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+                     border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+    .nearby button:hover { border-color: var(--humi); }
+    .nearby button.added { opacity: .5; cursor: default; }
+    .nearby small { color: var(--muted); margin-left: 4px; }
 
     .empty { color: var(--muted); padding: 24px; text-align: center; background: var(--card); border-radius: 16px; border: 1px dashed var(--line); }
 
@@ -150,6 +156,8 @@
     <div class="sub">板子有網路時，每 10 分鐘會同步這份清單。之後到了清單裡的地點，會自動連上訊號最強的那個。
       第一次設定、或附近沒有清單裡的網路時，還是要用板子的 AP 設定頁（按三下 FLASH）。</div>
     <ul class="wlist" id="wifiList"></ul>
+    <h2 style="font-size:15px; margin: 16px 0 0">📡 板子附近的 Wi-Fi <span class="sub" id="nearbyAge" style="font-weight:400"></span></h2>
+    <div class="nearby" id="nearby"></div>
     <form id="wifiForm" class="row">
       <div><label for="wSsid">Wi-Fi 名稱</label><input id="wSsid" maxlength="32" required></div>
       <div><label for="wPass">密碼（沒有就留空）</label><input id="wPass" type="password" maxlength="64" autocomplete="new-password"></div>
@@ -533,7 +541,12 @@
     const ul = $("wifiList");
     ul.innerHTML = "<li>讀取中…</li>";
     try {
-      const nets = (await dbRead(`/deviceWifi/${wifiFor}.json`)) || {};
+      const [nets0, scan] = await Promise.all([
+        dbRead(`/deviceWifi/${wifiFor}.json`),
+        dbRead(`/deviceScan/${wifiFor}.json`).catch(() => null),
+      ]);
+      const nets = nets0 || {};
+      renderNearby(scan, Object.values(nets).map((n) => n.ssid));
       const cur = devices[wifiFor]?.latest?.ssid;
       const keys = Object.keys(nets);
       ul.innerHTML = keys.length
@@ -545,6 +558,32 @@
       ul.innerHTML = `<li class="msg err">${esc(err.message)}</li>`;
     }
   }
+
+  // 板子每 10 分鐘掃描一次附近的網路並上傳；點一下就帶入名稱
+  function renderNearby(scan, added) {
+    const box = $("nearby");
+    const list = scan?.nets || [];
+    $("nearbyAge").textContent = scan?.t ? `（${timeAgo(Date.now() - scan.t)}掃描）` : "";
+    if (!list.length) {
+      box.innerHTML = `<span class="sub">還沒有掃描結果。板子連上網路後，最多 10 分鐘會上傳一次附近的 Wi-Fi。</span>`;
+      return;
+    }
+    const bars = (r) => (r >= -60 ? "▂▄▆█" : r >= -70 ? "▂▄▆" : r >= -80 ? "▂▄" : "▂");
+    box.innerHTML = list.map((n) => {
+      const has = added.includes(n.s);
+      return `<button type="button" class="${has ? "added" : ""}" data-s="${esc(n.s)}" data-lock="${n.lock ? 1 : 0}" ${has ? "disabled" : ""}>
+        ${n.lock ? "🔒" : "🔓"} ${esc(n.s)}<small>${bars(n.r)} ${n.r} dBm${has ? "　已加入" : ""}</small></button>`;
+    }).join("");
+  }
+
+  $("nearby").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-s]");
+    if (!b) return;
+    $("wSsid").value = b.dataset.s;
+    $("wPass").value = "";
+    if (b.dataset.lock === "1") $("wPass").focus();
+    else $("wPass").placeholder = "開放網路，不用密碼";
+  });
 
   $("wifiList").addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-k]");

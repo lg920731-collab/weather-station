@@ -4,7 +4,6 @@
       ".read": true,
       ".write": false
     },
-
     "devices": {
       ".read": true,
       "$id": {
@@ -16,12 +15,13 @@
           ".write": "auth != null && root.child('devices').child($id).child('info').exists()"
         },
         "readings": {
-          ".indexOn": ["t"],
+          ".indexOn": [
+            "t"
+          ],
           ".write": "auth != null && root.child('devices').child($id).child('info').exists()"
         }
       }
     },
-
     "deviceWifi": {
       ".read": "auth != null",
       "$id": {
@@ -31,10 +31,17 @@
         }
       }
     },
-
+    "deviceScan": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null && root.child('devices').child($id).child('info').exists()"
+      }
+    },
     "readings": {
       ".read": true,
-      ".indexOn": ["t"],
+      ".indexOn": [
+        "t"
+      ],
       ".write": "auth != null"
     },
     "latest": {

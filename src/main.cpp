@@ -711,9 +711,44 @@ bool firebaseSignIn(BearSSL::WiFiClientSecure& client) {
   return fbIdToken.length() > 0;
 }
 
+// 掃描附近的 Wi-Fi，上傳到 /deviceScan/<DEVICE_ID>，網站上就能直接點選要加入哪個
+void uploadNearbyWiFi(HTTPClient& http, BearSSL::WiFiClientSecure& client) {
+  int n = WiFi.scanNetworks();   // 連著 Wi-Fi 也能掃，大約 2 秒
+  if (n < 0) return;
+  DynamicJsonDocument doc(2048);
+  JsonArray nets = doc.createNestedArray("nets");
+  // 同名的只留訊號最強的，最多 15 個
+  for (int pass = 0; pass < 15; pass++) {
+    int best = -1;
+    for (int i = 0; i < n; i++) {
+      String s = WiFi.SSID(i);
+      if (s.length() == 0) continue;   // 隱藏網路
+      bool dup = false;
+      for (JsonObject o : nets) if (s == o["s"].as<String>()) { dup = true; break; }
+      if (dup) continue;
+      if (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best)) best = i;
+    }
+    if (best < 0) break;
+    JsonObject o = nets.createNestedObject();
+    o["s"] = WiFi.SSID(best);
+    o["r"] = WiFi.RSSI(best);
+    o["lock"] = WiFi.encryptionType(best) != ENC_TYPE_NONE;
+  }
+  WiFi.scanDelete();
+  doc["t"][".sv"] = "timestamp";
+  String body;
+  serializeJson(doc, body);
+  http.begin(client, String(FIREBASE_DB_URL) + "/deviceScan/" DEVICE_ID ".json?auth=" + fbIdToken);
+  http.addHeader("Content-Type", "application/json");
+  int code = http.PUT(body);
+  if (code > 0) http.getString();
+  Serial.printf("📡 附近的 Wi-Fi：%u 個，上傳 %d\n", nets.size(), code);
+}
+
 // 從網站拿這台裝置的 Wi-Fi 清單（/deviceWifi/<DEVICE_ID>），有變動才寫進 flash
 void syncCloudWiFi(HTTPClient& http, BearSSL::WiFiClientSecure& client) {
   lastWifiSync = millis();
+  uploadNearbyWiFi(http, client);
   http.begin(client, String(FIREBASE_DB_URL) + "/deviceWifi/" DEVICE_ID ".json?auth=" + fbIdToken);
   int code = http.GET();
   String resp = (code == 200) ? http.getString() : "";
