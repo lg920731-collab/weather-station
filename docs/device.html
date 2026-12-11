@@ -241,8 +241,10 @@
 
   // ===== 讀取資料 =====
   // Firebase 的 REST API 支援「串流」：資料一有變動就會主動推過來，不需要一直重新整理
+  let es = null;
   function connectStream() {
-    const es = new EventSource(DEV_URL + "/latest.json");
+    if (es) es.close();
+    es = new EventSource(DEV_URL + "/latest.json");
 
     es.addEventListener("put", (e) => {
       const msg = JSON.parse(e.data);           // { path: "/", data: {...} }
@@ -257,17 +259,33 @@
       render();
     });
     es.onerror = () => {
-      // 串流斷掉時瀏覽器會自動重連；同時用一般請求補抓一次
+      // 串流斷掉：瀏覽器通常會自己重連；如果它放棄了（CLOSED），5 秒後我們自己重連
       pollOnce();
+      if (es.readyState === EventSource.CLOSED) setTimeout(connectStream, 5000);
     };
   }
+
+  // 從背景回到 App（iPhone 會在背景把連線切掉）→ 重新連線、補抓資料
+  function wakeUp() {
+    if (document.visibilityState !== "visible") return;
+    if ("EventSource" in window) connectStream();
+    pollOnce();
+    if (!infoLoaded) loadInfo();
+  }
+  document.addEventListener("visibilitychange", wakeUp);
+  window.addEventListener("pageshow", (e) => { if (e.persisted) wakeUp(); });
+
+  // 保險：資料超過 2 分鐘沒更新、手機又有網路，就主動抓一次
+  setInterval(() => {
+    if (navigator.onLine && (!latest || Date.now() - (latest.t || 0) > 2 * 60 * 1000)) pollOnce();
+  }, 30000);
 
   async function pollOnce() {
     try {
       const res = await fetch(DEV_URL + "/latest.json");
       if (res.ok) { latest = await res.json(); render(); }
     } catch (err) {
-      $("statusText").textContent = "無法連線到資料庫";
+      $("statusText").textContent = navigator.onLine ? "連線中斷，重試中…" : "手機沒有網路";
     }
   }
 
@@ -280,16 +298,26 @@
   window.addEventListener("offline", renderTime);
   window.addEventListener("online", () => { renderTime(); pollOnce(); });
 
-  // 裝置名稱、位置
-  (async () => {
+  // 裝置名稱、位置（失敗會在回到 App 或 15 秒後再試）
+  let infoLoaded = false;
+  function showInfo(info) {
+    $("devName").textContent = (info.emoji || "📟") + " " + info.name;
+    $("devSub").textContent = [info.location, info.simulated ? "模擬裝置" : info.board].filter(Boolean).join("，");
+    document.title = info.name + "｜環境監測站";
+  }
+  try { const c = JSON.parse(localStorage.getItem("devInfo:" + DEVICE) || "null"); if (c) showInfo(c); } catch {}   // 先用記住的名稱
+  async function loadInfo() {
     try {
       const info = await (await fetch(DEV_URL + "/info.json")).json();
+      infoLoaded = true;
       if (!info) { $("devName").textContent = "找不到這台裝置"; $("devSub").textContent = "ID：" + DEVICE; return; }
-      $("devName").textContent = (info.emoji || "📟") + " " + info.name;
-      $("devSub").textContent = [info.location, info.simulated ? "模擬裝置" : info.board].filter(Boolean).join("，");
-      document.title = info.name + "｜環境監測站";
-    } catch {}
-  })();
+      showInfo(info);
+      try { localStorage.setItem("devInfo:" + DEVICE, JSON.stringify(info)); } catch {}
+    } catch {
+      setTimeout(() => { if (!infoLoaded) loadInfo(); }, 15000);
+    }
+  }
+  loadInfo();
 
   if ("EventSource" in window) connectStream();
   else { pollOnce(); setInterval(pollOnce, 30000); }

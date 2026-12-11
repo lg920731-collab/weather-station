@@ -267,8 +267,10 @@
 
   // 每台裝置一條即時串流
   function listen(id) {
+    devices[id].es?.close();
     const es = new EventSource(`${DB_URL}/devices/${id}/latest.json`);
     devices[id].es = es;
+    es.onerror = () => { if (es.readyState === EventSource.CLOSED) setTimeout(() => devices[id] && listen(id), 5000); };
     const save = () => { try { localStorage.setItem("lastLatest:" + id, JSON.stringify(devices[id].latest)); } catch {} };
     es.addEventListener("put", (e) => {
       const msg = JSON.parse(e.data), d = devices[id]; if (!d) return;
@@ -722,6 +724,15 @@
   setInterval(renderAll, 15000);
   setInterval(loadDevices, 5 * 60 * 1000);
   addEventListener("online", loadDevices);
+  // 從背景回到 App（iPhone 會在背景把連線切掉）→ 全部重新連線
+  function wakeUp() {
+    if (document.visibilityState !== "visible") return;
+    $("hello").textContent = greeting(); $("today").textContent = todayText();
+    for (const id of Object.keys(devices)) if (devices[id].es) listen(id);
+    loadDevices();
+  }
+  document.addEventListener("visibilitychange", wakeUp);
+  addEventListener("pageshow", (e) => { if (e.persisted) wakeUp(); });
   addEventListener("offline", renderAll);
   refresh().catch(() => {}).finally(renderAdmin);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

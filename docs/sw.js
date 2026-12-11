@@ -2,7 +2,7 @@
 //  Service Worker：讓網站可以「加入主畫面」當 App 用，沒網路時也能打開
 //  改了網頁或圖示後，把 CACHE 的版本號 +1，手機就會更新
 // =====================================================================
-const CACHE = "weather-app-v5";
+const CACHE = "weather-app-v6";
 
 // App 外殼：打開 App 一定需要的檔案
 const SHELL = [
