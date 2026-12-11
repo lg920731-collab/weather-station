@@ -89,6 +89,10 @@
     code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
     pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-x: auto; }
     .hidden { display: none !important; }
+    .notify { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line);
+              border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+    .notify .grow { flex: 1 1 200px; color: var(--muted); }
+    .notify button.primary { padding: 7px 14px; }
     footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
@@ -101,6 +105,14 @@
     </div>
     <button class="link" id="adminToggle">管理裝置</button>
   </header>
+
+  <!-- App 通知 -->
+  <div class="notify" id="notifyBar">
+    <span class="grow" id="notifyText">🔔 檢查通知設定中…</span>
+    <button class="link hidden" id="notifyTest" type="button">傳送測試</button>
+    <button class="link hidden" id="notifyOff" type="button">關閉通知</button>
+    <button class="primary hidden" id="notifyOn" type="button">開啟通知</button>
+  </div>
 
   <section class="devices" id="devices"></section>
 
@@ -607,6 +619,82 @@
 
   $("wifiClose").addEventListener("click", () => { $("wifiPanel").classList.add("hidden"); wifiFor = null; });
 
+  // ===== App 通知（Web Push）=====
+  const AI_URL = "https://weather-ai.lg920731.workers.dev";
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+  function b64uToBytes(s) {
+    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+    return Uint8Array.from(b, (c) => c.charCodeAt(0));
+  }
+
+  function setNotify(text, { on = false, off = false, test = false } = {}) {
+    $("notifyText").textContent = text;
+    $("notifyOn").classList.toggle("hidden", !on);
+    $("notifyOff").classList.toggle("hidden", !off);
+    $("notifyTest").classList.toggle("hidden", !test);
+  }
+
+  async function currentSub() {
+    const reg = await navigator.serviceWorker.ready;
+    return reg.pushManager.getSubscription();
+  }
+
+  async function refreshNotify() {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      return setNotify(isIOS && !standalone
+        ? "🔔 iPhone 要先「加入主畫面」，從主畫面打開 App，才能開啟通知。"
+        : "🔔 這個瀏覽器不支援通知。");
+    }
+    if (Notification.permission === "denied") {
+      return setNotify("🔕 通知被封鎖了。請到手機或瀏覽器的設定，允許這個網站傳送通知。");
+    }
+    const sub = await currentSub().catch(() => null);
+    if (sub) setNotify("🔔 通知已開啟：溫濕度超標、裝置離線、每天早上 8 點摘要都會通知你。", { off: true, test: true });
+    else setNotify("🔕 開啟通知後，溫濕度超標或裝置離線時，手機會直接跳出提醒。", { on: true });
+  }
+
+  $("notifyOn").addEventListener("click", async () => {
+    try {
+      setNotify("🔔 開啟中…");
+      if ((await Notification.requestPermission()) !== "granted") return refreshNotify();
+      const { publicKey } = await (await fetch(AI_URL + "/push/key")).json();
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(publicKey) });
+      const res = await fetch(AI_URL + "/push/subscribe", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "HTTP " + res.status);
+      await refreshNotify();
+    } catch (err) {
+      setNotify("開啟失敗：" + err.message, { on: true });
+    }
+  });
+
+  $("notifyOff").addEventListener("click", async () => {
+    const sub = await currentSub().catch(() => null);
+    if (sub) {
+      await fetch(AI_URL + "/push/unsubscribe", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }),
+      }).catch(() => {});
+      await sub.unsubscribe().catch(() => {});
+    }
+    refreshNotify();
+  });
+
+  $("notifyTest").addEventListener("click", async () => {
+    const sub = await currentSub().catch(() => null);
+    if (!sub) return refreshNotify();
+    $("notifyText").textContent = "🔔 傳送中…";
+    const res = await fetch(AI_URL + "/push/test", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }),
+    }).catch(() => null);
+    const d = res ? await res.json().catch(() => ({})) : {};
+    $("notifyText").textContent = res?.ok ? "🔔 已送出，幾秒內手機會跳出通知。" : "傳送失敗：" + (d.error || "請稍後再試");
+  });
+
   // ===== 啟動 =====
   loadDevices();
   setInterval(renderAll, 15000);       // 「幾分鐘前」、在線狀態定時更新
@@ -614,8 +702,9 @@
   refresh().catch(() => {});           // 之前登入過就自動登入
 
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+    navigator.serviceWorker.register("sw.js").catch(() => {});
   }
+  refreshNotify();
 </script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 //  Service Worker：讓網站可以「加入主畫面」當 App 用，沒網路時也能打開
 //  改了網頁或圖示後，把 CACHE 的版本號 +1，手機就會更新
 // =====================================================================
-const CACHE = "weather-app-v3";
+const CACHE = "weather-app-v4";
 
 // App 外殼：打開 App 一定需要的檔案
 const SHELL = [
@@ -72,4 +72,32 @@ self.addEventListener("fetch", (event) => {
       return res;
     }))
   );
+});
+
+// ===== App 通知（Web Push）=====
+// Worker 送來的推播 → 跳出通知
+self.addEventListener("push", (event) => {
+  let msg = {};
+  try { msg = event.data ? event.data.json() : {}; } catch { msg = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(msg.title || "環境監測站", {
+    body: msg.body || "",
+    icon: "icon-192.png",
+    badge: "icon-192.png",
+    tag: msg.tag || undefined,          // 同一台裝置的新通知會取代舊的，不會一直疊
+    renotify: !!msg.tag,
+    data: { url: msg.url || "./" },
+  }));
+});
+
+// 點通知 → 打開那台裝置的頁面（App 已經開著就切過去）
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "./", self.location.href).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const w of wins) {
+      if ("focus" in w) { await w.focus(); if ("navigate" in w) return w.navigate(url); return; }
+    }
+    return self.clients.openWindow(url);
+  })());
 });

@@ -8,6 +8,8 @@
 //  每分鐘（Cron）          → 產生「模擬裝置」的數據；每 5 分鐘檢查各裝置警報
 //  每天 08:00（Cron）      → 推播過去 24 小時摘要（每台裝置一則）
 //  POST /telegram         → Telegram 機器人（/status、/summary、/help，或直接打字問 AI）
+//  GET  /push/key         → App 通知用的公開金鑰
+//  POST /push/subscribe   → 手機開啟通知（存訂閱）；/push/unsubscribe 關閉；/push/test 測試
 //
 //  需要在 Cloudflare 設定：
 //    GEMINI_API_KEY  （Secret，Gemini 金鑰，不會出現在網頁上）
@@ -63,7 +65,7 @@ export default {
   // 由 Cloudflare 定時執行：每分鐘產生模擬數據、每 5 分鐘檢查警報；每天一次發摘要
   async scheduled(event, env, ctx) {
     const cron = event.cron || "";
-    if (cron === "0 0 * * *") return ctx.waitUntil(sendDailySummary(env));
+    if (cron === "0 0 * * *") return ctx.waitUntil(Promise.allSettled([sendDailySummary(env), pushDailySummary(env)]));
     const minute = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
     ctx.waitUntil(Promise.allSettled([
       runSimulators(env),
@@ -81,13 +83,17 @@ export default {
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (origin && !ALLOWED_ORIGINS.includes(origin)) return json({ error: "不允許的來源" }, 403, cors);
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/push/")) {
+      try { return await handlePush(request, env, cors, url.pathname); }
+      catch (err) { return json({ error: String(err.message || err) }, 500, cors); }
+    }
     if (!env.GEMINI_API_KEY) return json({ error: "Worker 還沒設定 GEMINI_API_KEY" }, 500, cors);
 
-    const url = new URL(request.url);
     try {
       if (url.pathname === "/advice" && request.method === "GET") return await handleAdvice(request, env, cors);
       if (url.pathname === "/ask" && request.method === "POST") return await handleAsk(request, env, cors);
-      if (url.pathname === "/") return json({ ok: true, version: "12/09-multidevice", endpoints: ["GET /advice", "POST /ask"] }, 200, cors);
+      if (url.pathname === "/") return json({ ok: true, version: "12/11-push", endpoints: ["GET /advice", "POST /ask", "GET /push/key", "POST /push/subscribe"] }, 200, cors);
       return json({ error: "找不到這個路徑" }, 404, cors);
     } catch (err) {
       return json({ error: String(err.message || err) }, 500, cors);
@@ -367,7 +373,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- Telegram 警報（每台裝置分開判斷）----------
 async function checkAlerts(env) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
   const devices = await listDevices();
   // 模擬裝置預設不發警報（數據是假的）；info.alerts = true 可以打開
   const watched = devices.filter(({ info }) => (info.simulated ? info.alerts === true : info.alerts !== false));
@@ -419,6 +424,15 @@ async function checkDevice(env, id, info) {
       `${SITE_URL}device.html?id=${encodeURIComponent(id)}`,
     ].filter((x) => x !== "");
     await sendTelegram(env, lines.join("\n"));
+    // App 通知：標題是裝置名稱，內容是發生了什麼 + 目前數值
+    const bad = next.offline || next.temp !== "ok" || next.humi !== "ok";
+    await pushAll(env, {
+      title: devName(info, id),
+      body: [messages.join("\n"), d && !next.offline ? `🌡 ${fmt(d.temp, 1)}°C　💧 ${fmt(d.humi, 0)}%` : ""].filter(Boolean).join("\n"),
+      url: `${SITE_URL}device.html?id=${encodeURIComponent(id)}`,
+      tag: `alert-${id}`,
+      urgent: bad,
+    });
   }
 
   if (JSON.stringify(next) !== JSON.stringify(prev)) await saveState(env, id, next);
@@ -500,6 +514,7 @@ function level(v, [min, max], prev, h) {
 }
 
 async function sendTelegram(env, text, chatId = env.TELEGRAM_CHAT_ID) {
+  if (!env.TELEGRAM_BOT_TOKEN || !chatId) return;   // 沒設定 Telegram 就跳過（App 通知照常）
   const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -576,12 +591,25 @@ async function buildSummary(env, greeting, device = DEFAULT_DEVICE) {
 }
 
 async function sendDailySummary(env) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;   // 沒設定 Telegram 就只發 App 通知
   const devices = await listDevices();
   if (!devices.length) devices.push({ id: DEFAULT_DEVICE, info: {} });
   for (const { id } of devices) {   // 一台一則，依序送出
     await sendTelegram(env, await buildSummary(env, "☀️ 早安！過去 24 小時環境摘要", id));
   }
+}
+
+// App 通知版的每日摘要：所有裝置濃縮成一則
+async function pushDailySummary(env) {
+  const devices = await listDevices();
+  const lines = [];
+  for (const { id, info } of devices) {
+    const { stats, rows } = await loadContext(id);
+    if (!rows.length) { lines.push(`${info.name || id}：沒有資料`); continue; }
+    const t = stats.temp, h = stats.humi;
+    lines.push(`${info.name || id}：${t ? `${fmt(t.min, 1)}～${fmt(t.max, 1)}°C` : "--"}，濕度 ${h ? `${fmt(h.min, 0)}～${fmt(h.max, 0)}%` : "--"}`);
+  }
+  if (lines.length) await pushAll(env, { title: "☀️ 早安！過去 24 小時摘要", body: lines.join("\n"), url: SITE_URL, tag: "daily" });
 }
 
 // ---------- 目前狀態 ----------
@@ -720,6 +748,163 @@ async function replyTelegram(env, msg) {
     const status = targets.length === 1 ? await buildStatus(targets[0].id, targets[0].info) : await buildStatusAll();
     return sendTelegram(env, `🤖 AI 暫時忙線，先給你目前的狀況：\n\n${status}`, chatId);
   }
+}
+
+// =====================================================================
+//  App 通知（Web Push）
+//  - 金鑰（VAPID）第一次用到時自動產生，存在 KV，不用另外設定 Secret
+//  - 訂閱存在 KV：push:<雜湊> → { sub, createdAt }
+//  - 推播內容依 RFC 8291 加密（aes128gcm），只有那支手機解得開
+// =====================================================================
+const PUSH_SUBJECT = "https://lg920731-collab.github.io/weather-station/";   // 給推播伺服器的聯絡資訊
+const te = new TextEncoder();
+
+const b64u = {
+  enc(buf) {
+    let s = "";
+    for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  },
+  dec(str) {
+    const s = atob(String(str).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(str).length + 3) % 4));
+    return Uint8Array.from(s, (c) => c.charCodeAt(0));
+  },
+};
+const concat = (...parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let i = 0;
+  for (const p of parts) { out.set(p, i); i += p.length; }
+  return out;
+};
+
+async function getVapid(env) {
+  if (!env.ALERT_KV) throw new Error("需要 ALERT_KV 才能存推播金鑰");
+  const saved = await env.ALERT_KV.get("vapid", "json");
+  if (saved) return saved;
+  const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const vapid = {
+    publicKey: b64u.enc(await crypto.subtle.exportKey("raw", kp.publicKey)),
+    privateJwk: await crypto.subtle.exportKey("jwk", kp.privateKey),
+  };
+  await env.ALERT_KV.put("vapid", JSON.stringify(vapid));
+  return vapid;
+}
+
+// VAPID：用私鑰簽一張 JWT，證明推播是我們發的
+async function vapidAuth(env, endpoint) {
+  const vapid = await getVapid(env);
+  const key = await crypto.subtle.importKey("jwk", vapid.privateJwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const head = b64u.enc(te.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const body = b64u.enc(te.encode(JSON.stringify({
+    aud: new URL(endpoint).origin,
+    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: PUSH_SUBJECT,
+  })));
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, te.encode(`${head}.${body}`));
+  return `vapid t=${head}.${body}.${b64u.enc(sig)}, k=${vapid.publicKey}`;
+}
+
+async function hmac(keyBytes, data) {
+  const k = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, data));
+}
+const hkdfExpand = async (prk, info, len) => (await hmac(prk, concat(info, new Uint8Array([1])))).slice(0, len);
+
+// RFC 8291：把通知內容加密成 aes128gcm
+async function encryptPayload(sub, payload) {
+  const uaPublic = b64u.dec(sub.keys.p256dh);
+  const authSecret = b64u.dec(sub.keys.auth);
+  const local = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const asPublic = new Uint8Array(await crypto.subtle.exportKey("raw", local.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", uaPublic, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, local.privateKey, 256));
+
+  const prkKey = await hmac(authSecret, shared);
+  const ikm = await hkdfExpand(prkKey, concat(te.encode("WebPush: info\0"), uaPublic, asPublic), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const prk = await hmac(salt, ikm);
+  const cek = await hkdfExpand(prk, te.encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdfExpand(prk, te.encode("Content-Encoding: nonce\0"), 12);
+
+  const aes = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const plain = concat(te.encode(payload), new Uint8Array([2]));   // 2 = 最後一段
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aes, plain));
+
+  const rs = new Uint8Array([0, 0, 16, 0]);   // record size 4096
+  return concat(salt, rs, new Uint8Array([asPublic.length]), asPublic, cipher);
+}
+
+// 推一則通知到一支手機；回傳 HTTP 狀態（404/410 = 訂閱已失效）
+async function pushTo(env, sub, msg) {
+  const body = await encryptPayload(sub, JSON.stringify(msg));
+  const res = await fetch(sub.endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: await vapidAuth(env, sub.endpoint),
+      "Content-Encoding": "aes128gcm",
+      "Content-Type": "application/octet-stream",
+      TTL: "86400",
+      Urgency: msg.urgent ? "high" : "normal",
+    },
+    body,
+    signal: AbortSignal.timeout(10000),
+  });
+  return res.status;
+}
+
+const pushKey = async (endpoint) =>
+  "push:" + b64u.enc(await crypto.subtle.digest("SHA-256", te.encode(endpoint))).slice(0, 32);
+
+// 推給所有開了通知的手機；失效的訂閱順便刪掉
+async function pushAll(env, msg) {
+  if (!env.ALERT_KV) return 0;
+  let keys = [];
+  try { ({ keys } = await env.ALERT_KV.list({ prefix: "push:" })); } catch (err) { console.log("讀取訂閱失敗", err.message); return 0; }
+  let sent = 0;
+  await Promise.allSettled(keys.map(async ({ name }) => {
+    const rec = await env.ALERT_KV.get(name, "json");
+    if (!rec?.sub) return;
+    try {
+      const status = await pushTo(env, rec.sub, msg);
+      if (status === 404 || status === 410) await env.ALERT_KV.delete(name);
+      else if (status < 300) sent++;
+      else console.log("推播失敗", status);
+    } catch (err) {
+      console.log("推播失敗", err.message);
+    }
+  }));
+  return sent;
+}
+
+function validSub(sub) {
+  return sub && typeof sub.endpoint === "string" && /^https:\/\//.test(sub.endpoint) && sub.endpoint.length < 1000 &&
+    sub.keys && typeof sub.keys.p256dh === "string" && typeof sub.keys.auth === "string";
+}
+
+async function handlePush(request, env, cors, path) {
+  if (path === "/push/key") return json({ publicKey: (await getVapid(env)).publicKey }, 200, cors);
+  const body = await request.json().catch(() => ({}));
+  if (path === "/push/subscribe") {
+    if (!validSub(body.subscription)) return json({ error: "訂閱資料不正確" }, 400, cors);
+    await env.ALERT_KV.put(await pushKey(body.subscription.endpoint), JSON.stringify({ sub: body.subscription, createdAt: Date.now() }));
+    return json({ ok: true }, 200, cors);
+  }
+  if (path === "/push/unsubscribe") {
+    if (typeof body.endpoint === "string") await env.ALERT_KV.delete(await pushKey(body.endpoint));
+    return json({ ok: true }, 200, cors);
+  }
+  if (path === "/push/test") {
+    const rec = typeof body.endpoint === "string" ? await env.ALERT_KV.get(await pushKey(body.endpoint), "json") : null;
+    if (!rec) return json({ error: "找不到這支手機的訂閱，請重新開啟通知" }, 404, cors);
+    const status = await pushTo(env, rec.sub, {
+      title: "🌤️ 環境監測站",
+      body: "通知測試成功！溫濕度超標或裝置離線時，會這樣提醒你。",
+      url: SITE_URL,
+      tag: "test",
+    });
+    return json({ ok: status < 300, status }, status < 300 ? 200 : 502, cors);
+  }
+  return json({ error: "找不到這個路徑" }, 404, cors);
 }
 
 // ---------- 小工具 ----------
