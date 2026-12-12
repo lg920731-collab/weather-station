@@ -164,3 +164,92 @@ body.sheet-open .sheet.open { transform: none; visibility: visible; transition: 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ===== 穿搭小人場景 ===== */
+.scene { --sc-sky1: #CFE6FF; --sc-sky2: #EAF4FF; --sc-ground: #BFE3C6;
+  position: relative; height: 156px; margin: -18px -18px 14px; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  overflow: hidden; background: linear-gradient(180deg, var(--sc-sky1), var(--sc-sky2)); }
+.scene::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 16px; background: var(--sc-ground); border-radius: 50% 50% 0 0 / 12px 12px 0 0; }
+.scene-sun   { --sc-sky1: #BDE0FF; --sc-sky2: #FFF4D6; }
+.scene-cloud { --sc-sky1: #D6E0EE; --sc-sky2: #EEF2F8; --sc-ground: #C5DCC9; }
+.scene-rain  { --sc-sky1: #A9B6CE; --sc-sky2: #D5DCE8; --sc-ground: #9FC2AA; }
+.scene-night { --sc-sky1: #24305E; --sc-sky2: #3D4A80; --sc-ground: #2F5B4B; }
+.scene-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene-kid { position: absolute; right: 18px; bottom: 4px; width: 104px; height: 135px; z-index: 1; overflow: visible; }
+.scene-say { position: absolute; left: 14px; bottom: 24px; right: 128px; z-index: 1; margin: 0;
+  background: rgba(255,255,255,.92); color: #1C2433; font-size: 13.5px; line-height: 1.45;
+  padding: 8px 11px; border-radius: 14px 14px 14px 4px; box-shadow: 0 2px 8px rgba(20,30,60,.12); }
+
+.scene { --sc-grass: #8FC79A; }
+.scene-night { --sc-grass: #3F7A62; }
+.scene-rain { --sc-grass: #7FAF8C; }
+.o-walk { animation: o-bob .45s ease-in-out infinite alternate; }
+.o-legF { animation: o-swing1 .9s ease-in-out infinite alternate; transform-origin: 58px 96px; }
+.o-legB { animation: o-swing2 .9s ease-in-out infinite alternate; transform-origin: 58px 96px; }
+.o-armF { animation: o-swing2 .9s ease-in-out infinite alternate; transform-origin: 58px 74px; }
+.o-armB { animation: o-swing1 .9s ease-in-out infinite alternate; transform-origin: 58px 74px; }
+.o-head { animation: o-nod .9s ease-in-out infinite alternate; transform-origin: 58px 66px; }
+.o-eyes { animation: o-blink 4.2s infinite; transform-origin: 72px 46px; }
+.o-scarf { animation: o-flap .45s ease-in-out infinite alternate; transform-origin: 49px 67px; }
+.o-umb-open { animation: o-tilt 1.8s ease-in-out infinite; transform-origin: 66px 80px; }
+.o-shadow { animation: o-shadow .45s ease-in-out infinite alternate; transform-origin: 60px 117px; }
+.o-grass { animation: o-scroll 5s linear infinite; }
+.o-drop { animation: o-fall 1.1s linear infinite; }
+.o-cloud { animation: o-drift 14s linear infinite alternate; }
+.o-cloud2 { animation-duration: 20s; }
+.o-sun { animation: o-spin 24s linear infinite; transform-origin: 32px 26px; }
+.o-star { animation: o-twinkle 2.4s ease-in-out infinite; }
+@keyframes o-bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+@keyframes o-swing1 { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+@keyframes o-swing2 { from { transform: rotate(24deg); } to { transform: rotate(-24deg); } }
+@keyframes o-nod { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+@keyframes o-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes o-flap { from { transform: rotate(-8deg); } to { transform: rotate(10deg); } }
+@keyframes o-tilt { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes o-shadow { from { transform: scaleX(1); } to { transform: scaleX(.85); } }
+@keyframes o-scroll { from { transform: translateX(0); } to { transform: translateX(-340px); } }
+@keyframes o-fall { from { transform: translate(0, 0); } to { transform: translate(-10px, 165px); } }
+@keyframes o-drift { from { transform: translateX(0); } to { transform: translateX(-40px); } }
+@keyframes o-spin { to { transform: rotate(360deg); } }
+@keyframes o-twinkle { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* ===== 穿搭小人場景 ===== */
+.scene { --sc-sky1: #CFE6FF; --sc-sky2: #EAF4FF; --sc-ground: #BFE3C6;
+  position: relative; height: 156px; margin: -18px -18px 14px; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  overflow: hidden; background: linear-gradient(180deg, var(--sc-sky1), var(--sc-sky2)); }
+.scene::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 16px; background: var(--sc-ground); border-radius: 50% 50% 0 0 / 12px 12px 0 0; }
+.scene-sun   { --sc-sky1: #BDE0FF; --sc-sky2: #FFF4D6; }
+.scene-cloud { --sc-sky1: #D6E0EE; --sc-sky2: #EEF2F8; --sc-ground: #C5DCC9; }
+.scene-rain  { --sc-sky1: #A9B6CE; --sc-sky2: #D5DCE8; --sc-ground: #9FC2AA; }
+.scene-night { --sc-sky1: #24305E; --sc-sky2: #3D4A80; --sc-ground: #2F5B4B; }
+.scene-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene-kid { position: absolute; right: 18px; bottom: 4px; width: 104px; height: 135px; z-index: 1; overflow: visible; }
+.scene-say { position: absolute; left: 14px; bottom: 24px; right: 128px; z-index: 1; margin: 0;
+  background: rgba(255,255,255,.92); color: #1C2433; font-size: 13.5px; line-height: 1.45;
+  padding: 8px 11px; border-radius: 14px 14px 14px 4px; box-shadow: 0 2px 8px rgba(20,30,60,.12); }
+
+.o-body { animation: o-bob 2.6s ease-in-out infinite; transform-box: fill-box; }
+.o-eyes { animation: o-blink 4.2s infinite; transform-origin: 60px 42px; }
+.o-scarf { animation: o-sway 2.6s ease-in-out infinite; transform-origin: 60px 60px; }
+.o-umb { animation: o-swing 2.6s ease-in-out infinite; transform-origin: 82px 90px; }
+.o-umb-open { animation: o-tilt 3s ease-in-out infinite; transform-origin: 86px 50px; }
+.o-drop { animation: o-fall 1.2s linear infinite; }
+.o-cloud { animation: o-drift 9s ease-in-out infinite alternate; }
+.o-cloud2 { animation-duration: 12s; animation-direction: alternate-reverse; }
+.o-sun { animation: o-spin 24s linear infinite; transform-origin: 32px 26px; }
+.o-star { animation: o-twinkle 2.4s ease-in-out infinite; }
+@keyframes o-bob { 50% { transform: translateY(-3px); } }
+@keyframes o-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes o-sway { 50% { transform: rotate(4deg); } }
+@keyframes o-swing { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(6deg); } }
+@keyframes o-tilt { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes o-fall { from { transform: translate(0, 0); } to { transform: translate(-8px, 150px); } }
+@keyframes o-drift { to { transform: translateX(24px); } }
+@keyframes o-spin { to { transform: rotate(360deg); } }
+@keyframes o-twinkle { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) {
+  .scene * { animation: none !important; }
+}

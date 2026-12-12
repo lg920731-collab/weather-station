@@ -763,13 +763,14 @@
       <div>${new Date(p.t).getHours()} 點<div class="i">${wxIcon(p.wx || "", p.t)}</div><b class="num">${fmtNum(p.temp, 0)}°</b>
       ${p.pop != null ? `<span class="${p.pop >= 50 ? "pop" : ""}">💧${p.pop}%</span>` : ""}</div>`).join("")}</div>`;
   }
-  function wxBody(out) {
+  function wxBody(out, header = "") {
     const o = out.obs, fc = out.forecast || [];
     const sky = o?.weather || fc[0]?.wx || "";
     const lo = Math.min(...fc.slice(0, 8).map((p) => p.temp ?? 99)), hi = Math.max(...fc.slice(0, 8).map((p) => p.temp ?? -99));
     const next = out.rainSoon ? `<span class="rain">${esc(hourText(out.rainSoon.t))}降雨機率 ${out.rainSoon.pop}%，記得帶傘</span>`
       : fc.length ? `今明 ${fmtNum(lo, 0)}～${fmtNum(hi, 0)}°C，不太會下雨` : "";
-    return `<div class="wx-now">
+    const sc = outfitScene(out);
+    return `${sc ? sc.html : ""}${header}<div class="wx-now">
         <div class="i">${wxIcon(sky)}</div>
         <div class="t num">${o ? fmtNum(o.temp, 1) : "--"}°</div>
         <div class="d"><b>${esc(sky)}</b>${o?.humi != null ? `，濕度 ${o.humi}%` : ""}<br>${next}</div>
@@ -794,9 +795,9 @@
     if (!pick && !manual) { try { out = await fetchHereOutdoor({ ask }); } catch {} }
     if (!pick && !out && manual) { how = "manual"; try { out = await fetchMyPlace(manual); } catch {} }
     if (out?.obs || out?.forecast?.length) {
-      card.innerHTML = `<div class="wx-where">📍 <b>${esc(out.place.town || "")}</b> ${esc(out.place.county || "")}
+      card.innerHTML = wxBody(out, `<div class="wx-where">📍 <b>${esc(out.place.town || "")}</b> ${esc(out.place.county || "")}
           <span>${how === "gps" ? "（你的位置）" : "（你選的地點）"}</span>
-          <button class="btn soft" id="herePick" type="button">換地點</button></div>${wxBody(out)}`;
+          <button class="btn soft" id="herePick" type="button">換地點</button></div>`);
       $("herePick").onclick = () => renderHere({ pick: true });
       return;
     }
@@ -834,8 +835,7 @@
       groups.get(k).names.push(devices[id].info?.name || id);
     }
     $("wxDevices").innerHTML = groups.size ? `<div class="wx-h">裝置所在地</div>` + [...groups.values()].map(({ out, names }) => `
-      <div class="wx"><div class="wx-where">📍 <b>${esc(out.place.town || "")}</b> ${esc(out.place.county || "")}<span>（${names.map(esc).join("、")}）</span></div>
-      ${wxBody(out)}</div>`).join("") : "";
+      <div class="wx">${wxBody(out, `<div class="wx-where">📍 <b>${esc(out.place.town || "")}</b> ${esc(out.place.county || "")}<span>（${names.map(esc).join("、")}）</span></div>`)}</div>`).join("") : "";
   }
 
   var weatherAt = 0;
