@@ -54,7 +54,65 @@
     .dev-row .sim { margin-left: auto; align-self: end; }
     .empty { text-align: center; padding: 36px 20px; background: var(--surface); border-radius: var(--radius-lg); color: var(--muted); }
 
-    /* ---------- 天氣分頁 ---------- */
+    /* ---------- 天氣分頁：整頁天空 ---------- */
+    body.wx-mode { --lw-ink: #1D2B4F; --lw-mut: #4F5D7E; --lw-glass: rgba(255,255,255,.55); --lw-line: rgba(255,255,255,.7);
+      background: linear-gradient(180deg, var(--lw-a) 0%, var(--lw-b) 55%, var(--lw-c) 100%); min-height: 100vh; color: var(--lw-ink); }
+    #view-weather { overflow-x: clip; }
+    body.wx-mode, body.wx-mode[data-sky="cloud"] { --lw-a: #C9D8EC; --lw-b: #E4EBF3; --lw-c: #DCE9D3; }
+    body.wx-mode[data-sky="sun"]   { --lw-a: #A9D4FA; --lw-b: #E3F1FB; --lw-c: #F6EED2; }
+    body.wx-mode[data-sky="rain"]  { --lw-a: #9EAAC2; --lw-b: #C9D1DF; --lw-c: #C7D8CB; }
+    body.wx-mode[data-sky="night"] { --lw-a: #1E2A55; --lw-b: #33427A; --lw-c: #2C4A55; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.45); --lw-line: rgba(255,255,255,.18); }
+    body.wx-mode .tabbar { background: var(--lw-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top-color: var(--lw-line); }
+    body.wx-mode .tabbar button { color: var(--lw-mut); }
+    body.wx-mode .tabbar .on { color: var(--lw-ink); }
+    .glass { background: var(--lw-glass); border: 1px solid var(--lw-line); border-radius: 22px;
+      backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); color: var(--lw-ink); }
+    .lw-hero { position: relative; height: 390px; margin: 0 -4px; }
+    .lw-place { border: 0; font: inherit; font-weight: 650; font-size: 15px; color: var(--lw-ink); cursor: pointer;
+      background: var(--lw-glass); border: 1px solid var(--lw-line); padding: 8px 14px; border-radius: 999px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+    .lw-place span { font-weight: 500; color: var(--lw-mut); margin-left: 4px; }
+    .lw-now { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+    .lw-icon { font-size: 44px; }
+    .lw-temp { font-size: 72px; font-weight: 600; line-height: .9; letter-spacing: -1px; }
+    .lw-sub { font-size: 13.5px; color: var(--lw-mut); margin-top: 6px; line-height: 1.45; }
+    .lw-ring { position: absolute; right: 2px; top: 52px; width: 96px; text-align: center; }
+    .lw-ring svg { width: 84px; height: 84px; display: block; margin: 0 auto; }
+    .lw-score { position: absolute; top: 22px; left: 0; right: 0; line-height: 1; }
+    .lw-score b { font-size: 26px; font-weight: 650; display: block; }
+    .lw-score small { font-size: 11px; color: var(--lw-mut); }
+    .lw-ring > span { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--lw-mut); background: var(--lw-glass); padding: 3px 10px; border-radius: 999px; }
+    .lw-stage { position: absolute; left: 50%; bottom: 0; width: 180px; height: 230px; transform: translateX(-50%); }
+    .lw-stage .scene-kid { right: 0; left: 0; bottom: 8px; width: 180px; height: 230px; }
+    .lw-stage .o-cat { left: 15px; width: 150px; height: 228px; }
+    .lw-stage .o-shadow { left: 40px; right: 40px; height: 12px; }
+    .lw-hero::after { content: ""; position: absolute; left: -40px; right: -40px; bottom: -6px; height: 40px; z-index: -1;
+      background: radial-gradient(ellipse at 30% 100%, rgba(120,180,120,.45), transparent 60%), radial-gradient(ellipse at 75% 100%, rgba(110,170,120,.4), transparent 60%); }
+    .lw-tip { margin: 6px 0 12px; padding: 10px 14px; font-size: 14px; border-radius: 999px; line-height: 1.45; }
+    .lw-sum { padding: 16px 16px 14px; text-align: center; margin-bottom: 12px; }
+    .lw-sum h3 { margin: 0; font-size: 19px; color: #D9762E; }
+    body.wx-mode[data-sky="night"] .lw-sum h3 { color: #FFC37A; }
+    .lw-sum p { margin: 4px 0 12px; font-size: 13px; color: var(--lw-mut); }
+    .lw-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; border-top: 1px solid var(--lw-line); padding-top: 12px; font-size: 12px; color: var(--lw-mut); }
+    .lw-stats i { display: block; font-style: normal; font-size: 15px; }
+    .lw-stats b { display: block; font-size: 17px; color: var(--lw-ink); font-weight: 650; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lw-hours { padding: 4px 18px 12px; margin-bottom: 8px; }
+    .lw-hours .fc { margin-top: 10px; }
+    body.wx-mode .fc div { background: rgba(255,255,255,.45); color: var(--lw-mut); }
+    body.wx-mode[data-sky="night"] .fc div { background: rgba(255,255,255,.08); }
+    body.wx-mode .fc b { color: var(--lw-ink); }
+    .lw-src { font-size: 12px; color: var(--lw-mut); text-align: center; margin: 4px 0 0; }
+    .lw-ask { padding: 18px; margin-top: 8px; }
+    body.wx-mode .wx-h { color: var(--lw-ink); }
+    .lw-dev { padding: 14px 18px 12px; margin-bottom: 12px; }
+    .lw-dev-top { display: flex; gap: 12px; align-items: center; }
+    .lw-dev-top img { width: 46px; height: 70px; object-fit: contain; flex: none; }
+    .lw-dev-main { min-width: 0; }
+    .lw-dev-where { font-size: 13px; color: var(--lw-mut); }
+    .lw-dev-where b { color: var(--lw-ink); font-size: 15px; }
+    .lw-dev-now { font-size: 14px; color: var(--lw-mut); margin-top: 2px; }
+    .lw-dev-now .num { font-size: 26px; font-weight: 650; color: var(--lw-ink); }
+    .lw-dev-tip { font-size: 12.5px; color: var(--lw-mut); margin-top: 2px; line-height: 1.4; }
+    /* ---------- 舊版天氣卡（保留給表單用） ---------- */
     .wx { background: var(--surface); border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow); margin-bottom: 14px; }
     .wx-where { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
     .wx-where b { color: var(--ink); font-size: 17px; font-weight: 650; }
@@ -131,8 +189,7 @@
 
   <!-- ==================== 天氣（室外）==================== -->
   <section id="view-weather" class="hidden">
-    <h1>天氣</h1>
-    <div class="wx" id="wxHere" role="region" aria-label="你所在地的天氣"></div>
+    <div id="wxHere" role="region" aria-label="你所在地的天氣"></div>
     <div id="wxDevices"></div>
   </section>
 
@@ -288,6 +345,7 @@
     });
     scrollTo(0, 0);
     if (location.hash !== "#" + name) history.replaceState(null, "", name === "devices" ? location.pathname : "#" + name);
+    document.body.classList.toggle("wx-mode", name === "weather");
     if (name === "weather") loadWeather();
   }
   document.querySelectorAll(".tabbar [data-view]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
@@ -779,6 +837,60 @@
       ${o ? `<div class="wx-src">中央氣象署 ${esc(o.station)} 測站，${o.time ? timeAgo(Date.now() - Date.parse(o.time)) : ""}觀測</div>` : ""}`;
   }
 
+  // ---- 大畫面（參考「今天穿什麼」類 App 的版面）----
+  function ringSVG(score) {
+    const r = 30, c = 2 * Math.PI * r, col = score >= 75 ? "#3FB37F" : score >= 50 ? "#F2A33A" : "#E5604D";
+    return `<svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="${r}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="6"/>
+      <circle cx="36" cy="36" r="${r}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round"
+        stroke-dasharray="${(c * score / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 36 36)"/></svg>`;
+  }
+  function heroHTML(out, how) {
+    const o = out.obs, fc = out.forecast || [], sc = outfitScene(out), idx = outingIndex(out);
+    const sky = o?.weather || fc[0]?.wx || "";
+    document.body.dataset.sky = sc?.mood || "cloud";
+    const sub = sc ? (sc.raining ? "外面正在下雨，出門撐傘" : sc.rainSoon ? "現在沒雨，但等一下可能會下" : idx?.score >= 75 ? "天氣不錯，適合出去走走" : "注意溫度變化")
+      : "";
+    return `
+    <div class="lw-hero">
+      <button class="lw-place" id="herePick" type="button">${esc(greeting())} <span>➤ ${esc(out.place.town || "")}</span>${how === "gps" ? "" : " ▾"}</button>
+      <div class="lw-now">
+        <div class="lw-icon">${wxIcon(sky)}</div>
+        <div><div class="lw-temp num">${o ? fmtNum(o.temp, 0) : fmtNum(fc[0]?.temp, 0)}°</div>
+          <div class="lw-sub">${esc(sky)}${o?.humi != null ? `・濕度 ${o.humi}%` : ""}<br>☂ ${idx?.pop ?? 0}%</div></div>
+      </div>
+      ${idx ? `<div class="lw-ring">${ringSVG(idx.score)}<div class="lw-score"><b class="num">${idx.score}</b><small>/100</small></div><span>外出指數</span></div>` : ""}
+      ${sc ? `<div class="lw-stage">${sc.kid}</div>` : ""}
+    </div>
+    ${sc ? `<p class="glass lw-tip">👕 ${esc(sc.text)}</p>` : ""}
+    <div class="glass lw-sum">
+      <h3>${esc(idx?.label || "今天的天氣")}</h3>
+      <p>${esc(sub)}</p>
+      <div class="lw-stats">
+        <div><i>☂</i><b class="num">${idx?.pop ?? "--"}%</b>降雨機率</div>
+        <div><i>💧</i><b class="num">${o?.humi ?? "--"}%</b>濕度</div>
+        <div><i>🌡</i><b class="num">${sc ? `${Math.round(sc.lo)}～${Math.round(sc.hi)}°` : "--"}</b>今明溫度</div>
+        <div><i>📍</i><b>${esc(out.place.town || "--")}</b>${how === "gps" ? "你的位置" : "你選的地點"}</div>
+      </div>
+    </div>
+    ${fc.length ? `<div class="glass lw-hours">${fcStrip(fc)}</div>` : ""}
+    ${o ? `<p class="lw-src">中央氣象署 ${esc(o.station)} 測站，${o.time ? timeAgo(Date.now() - Date.parse(o.time)) : ""}觀測・點上方地名可以換地點</p>` : ""}`;
+  }
+  function deviceWxCard(out, names) {
+    const o = out.obs, fc = out.forecast || [], sc = outfitScene(out);
+    const sky = o?.weather || fc[0]?.wx || "";
+    return `<div class="glass lw-dev">
+      <div class="lw-dev-top">
+        ${sc ? `<img src="${sc.cat}" alt="" width="46" height="70">` : ""}
+        <div class="lw-dev-main">
+          <div class="lw-dev-where">📍 <b>${esc(out.place.town || "")}</b>　${names.map(esc).join("、")}</div>
+          <div class="lw-dev-now"><span class="num">${o ? fmtNum(o.temp, 1) : "--"}°</span> ${wxIcon(sky)} ${esc(sky)}${o?.humi != null ? `・濕度 ${o.humi}%` : ""}</div>
+          ${sc ? `<div class="lw-dev-tip">${esc(sc.text)}</div>` : ""}
+        </div>
+      </div>
+      ${fcStrip(fc)}
+    </div>`;
+  }
+
   // 你所在地：先用 GPS；拿不到（像桌機沒開定位）就用手動選的地點
   function myPlace() { try { return JSON.parse(localStorage.getItem("myPlace") || "null"); } catch { return null; } }
   async function fetchMyPlace(p, force) {
@@ -795,14 +907,13 @@
     if (!pick && !manual) { try { out = await fetchHereOutdoor({ ask }); } catch {} }
     if (!pick && !out && manual) { how = "manual"; try { out = await fetchMyPlace(manual); } catch {} }
     if (out?.obs || out?.forecast?.length) {
-      card.innerHTML = wxBody(out, `<div class="wx-where">📍 <b>${esc(out.place.town || "")}</b> ${esc(out.place.county || "")}
-          <span>${how === "gps" ? "（你的位置）" : "（你選的地點）"}</span>
-          <button class="btn soft" id="herePick" type="button">換地點</button></div>`);
+      card.innerHTML = heroHTML(out, how);
       $("herePick").onclick = () => renderHere({ pick: true });
       return;
     }
     const failed = ask && !pick;
-    card.innerHTML = `<div class="wx-where">📍 <b>你所在地的天氣</b></div>
+    document.body.dataset.sky = "cloud";
+    card.innerHTML = `<div class="glass lw-ask"><div class="wx-where">📍 <b>你所在地的天氣</b></div>
       <p class="lead">${failed ? "這台裝置拿不到定位（電腦常常沒開定位服務），可以直接選地點。" : pick ? "選一個地點，之後打開就會顯示這裡的天氣。" : "用定位顯示你身邊的天氣，或直接選地點。"}</p>
       ${pick || failed ? "" : `<button class="btn" id="hereGps" type="button">使用我的位置</button>`}
       <form class="wx-pick" id="herePickForm">
@@ -810,7 +921,7 @@
         <input id="hereTown" aria-label="鄉鎮市區" placeholder="樹林區" value="${esc(manual?.town || "")}" required>
         <button class="btn soft" type="submit">顯示</button>
       </form>
-      ${pick && manual ? `<button class="btn soft" id="hereGps" type="button" style="margin-top:10px">改用我的定位</button>` : ""}`;
+      ${pick && manual ? `<button class="btn soft" id="hereGps" type="button" style="margin-top:10px">改用我的定位</button>` : ""}</div>`;
     const gps = $("hereGps");
     if (gps) gps.onclick = () => { try { localStorage.removeItem("myPlace"); } catch {} gps.disabled = true; renderHere({ ask: true }); };
     $("herePickForm").onsubmit = (e) => {
@@ -834,8 +945,7 @@
       if (!groups.has(k)) groups.set(k, { out, names: [] });
       groups.get(k).names.push(devices[id].info?.name || id);
     }
-    $("wxDevices").innerHTML = groups.size ? `<div class="wx-h">裝置所在地</div>` + [...groups.values()].map(({ out, names }) => `
-      <div class="wx">${wxBody(out, `<div class="wx-where">📍 <b>${esc(out.place.town || "")}</b> ${esc(out.place.county || "")}<span>（${names.map(esc).join("、")}）</span></div>`)}</div>`).join("") : "";
+    $("wxDevices").innerHTML = groups.size ? `<div class="wx-h">裝置所在地</div>` + [...groups.values()].map(({ out, names }) => deviceWxCard(out, names)).join("") : "";
   }
 
   var weatherAt = 0;
