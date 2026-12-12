@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>環境監測站</title>
   <meta name="theme-color" content="#eef2f6">
   <!-- PWA：讓網站可以「加入主畫面」，像 App 一樣全螢幕打開 -->
@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="氣象站">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/500.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/600.css">
   <link rel="stylesheet" href="app.css">
@@ -103,7 +103,7 @@
     @media (max-width: 380px) { .big { font-size: 88px; } .metric b { font-size: 26px; } }
   </style>
 </head>
-<body>
+<body class="wx-mode" data-sky="cloud">
 <main class="wrap">
   <header class="bar">
     <a class="back" href="./"><span>‹</span>裝置</a>
@@ -306,6 +306,7 @@
 
   function renderOutdoor() {
     if (!outdoor) return;
+    document.body.dataset.sky = outfitScene(outdoor)?.mood || "cloud";   // 背景跟著那裡的天氣
     const o = outdoor.obs;
     $("outPlace").textContent = placeText(outdoor.place);
     if (!o) { $("outBody").textContent = "附近沒有可用的氣象站資料。"; return; }

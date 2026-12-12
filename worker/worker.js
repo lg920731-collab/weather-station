@@ -1065,7 +1065,7 @@ async function outdoorFor(env, place) {
     .sort((a, b) => highway(a) - highway(b) || Date.parse(b.time || 0) - Date.parse(a.time || 0))[0];
   if (!pick && fc.lat !== null) {
     let bd = Infinity;
-    for (const s of list) if (ok(s)) { const d = distKm(fc.lat, fc.lon, s.lat, s.lon); if (d < bd) { bd = d; pick = s; } }
+    for (const s of list) if (ok(s)) { const d = distKm(fc.lat, fc.lon, s.lat, s.lon) + (highway(s) ? 3 : 0); if (d < bd) { bd = d; pick = s; } }
   }
   const rainSoon = fc.points.slice(0, 4).find((p) => (p.pop ?? 0) >= 50) || null;
   return {

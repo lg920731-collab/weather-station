@@ -324,3 +324,16 @@ function outingIndex(out) {
   const label = score >= 75 ? "很適合出門" : score >= 50 ? "出門沒問題" : score >= 30 ? "外出要準備一下" : "今天少出門比較好";
   return { score, label, pop };
 }
+
+// 讓手機最上面（狀態列）的顏色跟著頁面背景，不會出現一條不同色的分層
+function syncStatusBar() {
+  const meta = document.querySelector('meta[name="theme-color"]'); if (!meta) return;
+  const v = getComputedStyle(document.body).getPropertyValue("--lw-a").trim()
+    || getComputedStyle(document.body).backgroundColor;
+  if (v) meta.setAttribute("content", v);
+}
+document.addEventListener("DOMContentLoaded", () => {
+  syncStatusBar();
+  new MutationObserver(syncStatusBar).observe(document.body, { attributes: true, attributeFilter: ["data-sky", "class"] });
+  new MutationObserver(syncStatusBar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+});
