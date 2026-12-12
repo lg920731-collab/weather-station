@@ -81,6 +81,24 @@
     .chart-wrap { position: relative; height: 260px; margin-top: 12px; }
     .hint { color: var(--muted); font-size: 13px; text-align: center; padding: 6px 0 2px; min-height: 1.4em; }
 
+    /* ---------- 室外 ---------- */
+    .out-now { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+    .out-now .wx { font-size: 40px; line-height: 1; }
+    .out-now .t { font-size: 44px; font-weight: 600; line-height: 1; }
+    .out-now .t small { font-size: 18px; color: var(--muted); font-weight: 500; }
+    .out-now .d { color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+    .vs div { background: var(--sunken); border-radius: 12px; padding: 8px 12px; font-size: 13px; color: var(--muted); }
+    .vs b { display: block; font-size: 20px; color: var(--ink); font-weight: 600; }
+    .advice2 { margin-top: 14px; padding: 12px 14px; border-radius: 14px; font-size: 16px; line-height: 1.6;
+               background: color-mix(in srgb, var(--tone, var(--comfort)) 12%, var(--surface)); color: var(--ink); }
+    .advice2 b { color: var(--tone, var(--comfort)); }
+    .fc { display: flex; gap: 8px; overflow-x: auto; margin: 14px -18px 0; padding: 0 18px 4px; scroll-snap-type: x mandatory; }
+    .fc div { flex: 0 0 66px; text-align: center; background: var(--sunken); border-radius: 14px; padding: 8px 4px; scroll-snap-align: start; font-size: 12px; color: var(--muted); }
+    .fc .i { font-size: 22px; margin: 2px 0; }
+    .fc b { display: block; font-size: 18px; color: var(--ink); font-weight: 600; }
+    .fc .pop { color: var(--damp); font-weight: 600; }
+
     footer { margin-top: 22px; color: var(--muted); font-size: 13px; line-height: 1.7; text-align: center; }
     @media (max-width: 380px) { .big { font-size: 88px; } .metric b { font-size: 26px; } }
   </style>
@@ -112,6 +130,14 @@
       <div class="metric"><span>氣壓</span><b class="num"><span id="pres">--</span><small>hPa</small></b><em id="note-pres"></em></div>
       <div class="metric"><span>光照</span><b class="num"><span id="lux">--</span><small>lx</small></b><em id="note-lux"></em></div>
     </div>
+  </section>
+
+  <section class="panel" id="outPanel">
+    <div class="panel-head">
+      <h2>外面</h2>
+      <span class="badge" id="outPlace">讀取中…</span>
+    </div>
+    <div id="outBody" class="muted" style="margin-top:10px">正在向氣象署查詢附近的天氣…</div>
   </section>
 
   <section class="panel" id="aiPanel">
@@ -218,6 +244,7 @@
     $("note-humi").textContent = lv === "high" ? `超過 ${LIMITS.humi.max}%` : lv === "low" ? `低於 ${LIMITS.humi.min}%` : lv ? "剛好" : "";
     $("note-lux").textContent = luxText(latest.lux);
     renderTime();
+    if (typeof renderOutdoor === "function" && outdoor) renderOutdoor();
   }
 
   function renderTime() {
@@ -265,9 +292,50 @@
     };
   }
 
+  // ===== 外面的天氣（氣象署）=====
+  var outdoor = null;   // var：render() 可能比這行更早被呼叫
+  async function loadOutdoor(force = false) {
+    try {
+      outdoor = await fetchOutdoor(DEVICE, { force });
+      renderOutdoor();
+    } catch (err) {
+      $("outPlace").textContent = "讀取失敗";
+      $("outBody").textContent = "暫時拿不到氣象署的資料：" + err.message;
+    }
+  }
+
+  function renderOutdoor() {
+    if (!outdoor) return;
+    const o = outdoor.obs;
+    $("outPlace").textContent = placeText(outdoor.place);
+    if (!o) { $("outBody").textContent = "附近沒有可用的氣象站資料。"; return; }
+    const adv = combinedAdvice(latest, outdoor);
+    const fc = outdoor.forecast || [];
+    $("outBody").className = "";
+    $("outBody").innerHTML = `
+      <div class="out-now">
+        <div class="wx">${wxIcon(o.weather || fc[0]?.wx || "")}</div>
+        <div>
+          <div class="t num">${fmt(o.temp, 1)}<small>°C</small></div>
+          <div class="d">${esc(o.weather || fc[0]?.wx || "")}${o.humi !== null ? `，濕度 ${o.humi}%` : ""}<br>${esc(o.station)}氣象站，${o.time ? timeAgo(Date.now() - Date.parse(o.time)) : ""}觀測</div>
+        </div>
+      </div>
+      ${latest ? `<div class="vs">
+        <div>室內<b class="num">${fmt(latest.temp, 1)}°　${fmt(latest.humi, 0)}%</b></div>
+        <div>室外<b class="num">${fmt(o.temp, 1)}°　${o.humi ?? "--"}%</b></div>
+      </div>` : ""}
+      ${adv ? `<div class="advice2 tone-${adv.tone}"><b>建議</b>　${esc(adv.text)}</div>` : ""}
+      ${fc.length ? `<div class="fc" aria-label="未來 24 小時預報">${fc.map((p) => `
+        <div><div>${new Date(p.t).getHours()} 點</div><div class="i">${wxIcon(p.wx, p.t)}</div><b class="num">${fmt(p.temp, 0)}°</b>
+        <div class="pop">${p.pop !== null && p.pop !== undefined ? p.pop + "%" : ""}</div></div>`).join("")}</div>` : ""}`;
+  }
+  loadOutdoor();
+  setInterval(() => loadOutdoor(true), 10 * 60 * 1000);
+
   // 從背景回到 App（iPhone 會在背景把連線切掉）→ 重新連線、補抓資料
   function wakeUp() {
     if (document.visibilityState !== "visible") return;
+    loadOutdoor();
     if ("EventSource" in window) connectStream();
     pollOnce();
     if (!infoLoaded) loadInfo();

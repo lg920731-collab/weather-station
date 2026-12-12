@@ -152,3 +152,106 @@ function greeting() {
 function todayText() {
   return new Date().toLocaleDateString("zh-TW", { month: "long", day: "numeric", weekday: "long" });
 }
+
+// =====================================================================
+//  室外天氣（Worker 從氣象署拿資料）
+// =====================================================================
+const WORKER_URL = "https://weather-ai.lg920731.workers.dev";
+
+// 手機目前位置（只在裝置連的是手機熱點時才會問）
+function phonePosition() {
+  return new Promise((resolve) => {
+    if (!("geolocation" in navigator)) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 10 * 60 * 1000 },
+    );
+  });
+}
+
+// 拿某台裝置所在地的室外天氣；10 分鐘內重複呼叫會用記住的結果
+async function fetchOutdoor(device, { force = false } = {}) {
+  const key = "outdoor:" + device;
+  if (!force) {
+    try {
+      const c = JSON.parse(sessionStorage.getItem(key) || "null");
+      if (c && Date.now() - c.at < 10 * 60 * 1000) return c.data;
+    } catch {}
+  }
+  const get = async (extra = "") => {
+    const res = await fetch(`${WORKER_URL}/outdoor?device=${encodeURIComponent(device)}${extra}`);
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "HTTP " + res.status);
+    return d;
+  };
+  let data = await get();
+  // 裝置連的是手機熱點 → 裝置就在手機旁邊，用手機的 GPS 找鄉鎮
+  if (String(data.place?.source || "").startsWith("mobile")) {
+    const pos = await phonePosition();
+    if (pos) data = await get(`&lat=${pos.lat.toFixed(4)}&lon=${pos.lon.toFixed(4)}`);
+  }
+  try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch {}
+  return data;
+}
+
+function wxIcon(text = "", t = Date.now()) {
+  const h = new Date(t).getHours(), night = h < 6 || h >= 18;
+  if (/雷/.test(text)) return "⛈️";
+  if (/雪/.test(text)) return "🌨️";
+  if (/雨/.test(text)) return "🌧️";
+  if (/霧/.test(text)) return "🌫️";
+  if (/陰/.test(text)) return "☁️";
+  if (/多雲/.test(text)) return night ? "☁️" : "⛅";
+  if (/晴/.test(text)) return night ? "🌙" : "☀️";
+  return "🌡️";
+}
+
+function placeText(p) {
+  if (!p) return "";
+  const where = `${p.county || ""}${p.town || ""}`;
+  return p.source === "mobile" ? `${where}（跟著手機）` : p.source === "mobile-fallback" ? `${where}（手機沒開定位，用預設位置）` : where;
+}
+
+const hourText = (t) => {
+  const d = new Date(t), h = d.getHours();
+  const today = new Date().toDateString() === d.toDateString();
+  return `${today ? "" : "明天"}${h === 0 ? "半夜 12" : h < 12 ? "早上 " + h : h === 12 ? "中午 12" : h < 18 ? "下午 " + (h - 12) : "晚上 " + (h - 12)} 點`;
+};
+
+// 室內 + 室外 → 一句該怎麼做（個人化建議的重點）
+function combinedAdvice(indoor, out) {
+  const o = out?.obs, rain = out?.rainSoon;
+  if (!indoor || typeof indoor.temp !== "number" || !o || o.temp === null) return null;
+  const raining = /雨/.test(o.weather || "") || (o.rain ?? 0) > 0;
+  const soon = rain ? `${hourText(rain.t)}降雨機率 ${rain.pop}%` : "";
+  const humidIn = indoor.humi > LIMITS.humi.max, hotIn = indoor.temp > LIMITS.temp.max, coldIn = indoor.temp < LIMITS.temp.min;
+  if (raining || (o.humi ?? 0) >= 90) {
+    if (humidIn) return { tone: "damp", text: `外面${raining ? "在下雨" : "很潮濕"}（濕度 ${o.humi ?? "--"}%），開窗只會更濕，關窗開除濕機比較好。` };
+    return { tone: "damp", text: `外面${raining ? "在下雨" : "很潮濕"}，先別開窗。${soon ? soon + "。" : ""}` };
+  }
+  if (humidIn && o.humi !== null && o.humi < indoor.humi - 10 && !rain) return { tone: "ok", text: `外面比較乾（${o.humi}%），開窗通風 30 分鐘，室內濕度就會降下來。` };
+  if (hotIn && o.temp < indoor.temp - 3) return { tone: "ok", text: `外面比室內涼 ${(indoor.temp - o.temp).toFixed(0)} 度，開窗就能降溫，不用開冷氣。` };
+  if (coldIn && o.temp < indoor.temp) return { tone: "cold", text: `外面更冷（${o.temp}°C），窗戶關好，出門多穿一件。` };
+  if (rain) return { tone: "damp", text: `${soon}，出門記得帶傘。` };
+  return { tone: "ok", text: `室外 ${o.temp}°C，跟室內差 ${Math.abs(indoor.temp - o.temp).toFixed(0)} 度，${Math.abs(indoor.temp - o.temp) >= 6 ? "進出注意溫差。" : "出門穿得跟在家差不多就好。"}` };
+}
+
+// 「你現在的位置」：用這支手機／電腦的定位查天氣
+async function fetchHereOutdoor({ force = false, ask = false } = {}) {
+  const key = "outdoor:me";
+  if (!force) {
+    try { const c = JSON.parse(sessionStorage.getItem(key) || "null"); if (c && Date.now() - c.at < 10 * 60 * 1000) return c.data; } catch {}
+  }
+  // 沒問過定位權限時，只有使用者按按鈕（ask）才去問，不會一打開就跳視窗
+  if (!ask && navigator.permissions) {
+    try { if ((await navigator.permissions.query({ name: "geolocation" })).state !== "granted") return null; } catch {}
+  }
+  const pos = await phonePosition();
+  if (!pos) return null;
+  const res = await fetch(`${WORKER_URL}/outdoor?lat=${pos.lat.toFixed(4)}&lon=${pos.lon.toFixed(4)}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+  try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch {}
+  return data;
+}

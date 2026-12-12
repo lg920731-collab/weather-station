@@ -8,6 +8,7 @@
 //  每分鐘（Cron）          → 產生「模擬裝置」的數據；每 5 分鐘檢查各裝置警報
 //  每天 08:00（Cron）      → 推播過去 24 小時摘要（每台裝置一則）
 //  POST /telegram         → Telegram 機器人（/status、/summary、/help，或直接打字問 AI）
+//  GET  /outdoor?device=ID → 裝置所在鄉鎮的室外天氣（氣象署觀測 + 預報）；GET /geo?lat&lon → 最近的鄉鎮
 //  GET  /push/key         → App 通知用的公開金鑰
 //  POST /push/subscribe   → 手機開啟通知（存訂閱）；/push/unsubscribe 關閉；/push/test 測試
 //
@@ -18,6 +19,7 @@
 //    TELEGRAM_CHAT_ID  （Secret，你自己的 chat id）
 //    ALERT_KV          （KV 綁定，記住上一次的警報狀態，避免一直重複通知）
 //    TELEGRAM_WEBHOOK_SECRET（Secret，自己設的一串亂碼，確認訊息真的是 Telegram 送來的）
+//    CWA_API_KEY     （Secret，氣象署開放資料授權碼）
 //    SIM_PASSWORD    （Secret，模擬裝置用的 Firebase 帳號密碼；帳號預設 simulator@weather.local，可用 SIM_EMAIL 變數改）
 //    Cron Trigger：* * * * *（每分鐘：模擬裝置 + 每 5 分鐘警報）、0 0 * * *（每日摘要，UTC 0 點 = 台灣早上 8 點）
 //
@@ -84,6 +86,10 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (origin && !ALLOWED_ORIGINS.includes(origin)) return json({ error: "不允許的來源" }, 403, cors);
     const url = new URL(request.url);
+    if (url.pathname === "/outdoor" || url.pathname === "/outdoor/debug" || url.pathname === "/geo") {
+      try { return await handleOutdoor(request, env, cors, url.pathname); }
+      catch (err) { return json({ error: String(err.message || err) }, 502, cors); }
+    }
     if (url.pathname.startsWith("/push/")) {
       try { return await handlePush(request, env, cors, url.pathname); }
       catch (err) { return json({ error: String(err.message || err) }, 500, cors); }
@@ -93,7 +99,7 @@ export default {
     try {
       if (url.pathname === "/advice" && request.method === "GET") return await handleAdvice(request, env, cors);
       if (url.pathname === "/ask" && request.method === "POST") return await handleAsk(request, env, cors);
-      if (url.pathname === "/") return json({ ok: true, version: "12/11-push", endpoints: ["GET /advice", "POST /ask", "GET /push/key", "POST /push/subscribe"] }, 200, cors);
+      if (url.pathname === "/") return json({ ok: true, version: "12/12-outdoor", endpoints: ["GET /advice", "POST /ask", "GET /push/key", "POST /push/subscribe"] }, 200, cors);
       return json({ error: "找不到這個路徑" }, 404, cors);
     } catch (err) {
       return json({ error: String(err.message || err) }, 500, cors);
@@ -905,6 +911,192 @@ async function handlePush(request, env, cors, path) {
     return json({ ok: status < 300, status }, status < 300 ? 200 : 502, cors);
   }
   return json({ error: "找不到這個路徑" }, 404, cors);
+}
+
+// =====================================================================
+//  室外天氣（氣象署開放資料）
+//  GET /outdoor?device=ID[&lat=..&lon=..] → 裝置所在鄉鎮的即時觀測 + 未來 24 小時預報
+//  GET /geo?lat=..&lon=..                  → GPS 座標最近的鄉鎮（設定位置用）
+//  位置怎麼決定：裝置目前連的 Wi-Fi 有記錄位置 → 用它；是手機熱點 → 用手機 GPS；
+//               都沒有 → 用裝置的預設位置（info.place）
+// =====================================================================
+const CWA_URL = "https://opendata.cwa.gov.tw/api/v1/rest/datastore";
+const DEFAULT_PLACE = { county: "新北市", town: "泰山區" };
+// 各縣市「鄉鎮天氣預報－未來 3 天」的資料編號
+const COUNTY_3DAY = {
+  "宜蘭縣": "001", "桃園市": "005", "新竹縣": "009", "苗栗縣": "013", "彰化縣": "017", "南投縣": "021",
+  "雲林縣": "025", "嘉義縣": "029", "屏東縣": "033", "臺東縣": "037", "花蓮縣": "041", "澎湖縣": "045",
+  "基隆市": "049", "新竹市": "053", "嘉義市": "057", "臺北市": "061", "高雄市": "065", "新北市": "069",
+  "臺中市": "073", "臺南市": "077", "連江縣": "081", "金門縣": "085",
+};
+const tw = (s) => String(s || "").trim().replace(/台/g, "臺");
+const ssidKey = (s) => encodeURIComponent(String(s)).replace(/\./g, "%2E");   // Firebase 的 key 不能有 . # $ [ ] /
+
+// 抓氣象署資料，用 Cloudflare 快取（網址不含金鑰）
+async function cwa(env, dataset, params = {}, ttl = 600) {
+  if (!env.CWA_API_KEY) throw new Error("Worker 還沒設定 CWA_API_KEY");
+  const qs = new URLSearchParams(params).toString();
+  const cacheKey = new Request(`https://cwa-cache.internal/${dataset}?${qs}`);
+  const hit = await caches.default.match(cacheKey);
+  if (hit) return hit.json();
+  const res = await fetch(`${CWA_URL}/${dataset}?Authorization=${encodeURIComponent(env.CWA_API_KEY)}${qs ? "&" + qs : ""}`,
+    { signal: AbortSignal.timeout(12000) });
+  if (!res.ok) throw new Error(`氣象署資料讀取失敗（${res.status}）`);
+  const data = await res.json();
+  await caches.default.put(cacheKey, new Response(JSON.stringify(data), { headers: { "Cache-Control": `max-age=${ttl}` } }));
+  return data;
+}
+
+// 不分大小寫取欄位（氣象署不同資料集大小寫不太一樣）
+function field(obj, ...names) {
+  if (!obj || typeof obj !== "object") return undefined;
+  for (const n of names) {
+    if (n in obj) return obj[n];
+    const k = Object.keys(obj).find((x) => x.toLowerCase() === n.toLowerCase());
+    if (k) return obj[k];
+  }
+  return undefined;
+}
+const num = (v) => { if (v === null || v === undefined || v === "") return null; const n = Number(v); return Number.isFinite(n) && n > -90 ? n : null; };   // -99 = 沒有資料
+
+// 全台自動氣象站（每小時），整理成簡單的陣列
+async function stations(env) {
+  const data = await cwa(env, "O-A0001-001", {}, 600);
+  const list = field(field(data, "records"), "Station") || [];
+  return list.map((s) => {
+    const geo = field(s, "GeoInfo") || {};
+    const coords = field(geo, "Coordinates") || [];
+    const c = coords.find((x) => /WGS84/i.test(field(x, "CoordinateName") || "")) || coords[0] || {};
+    const we = field(s, "WeatherElement") || {};
+    return {
+      name: field(s, "StationName"), id: field(s, "StationId"),
+      county: tw(field(geo, "CountyName")), town: tw(field(geo, "TownName")),
+      lat: num(field(c, "StationLatitude")), lon: num(field(c, "StationLongitude")),
+      time: field(field(s, "ObsTime"), "DateTime"),
+      temp: num(field(we, "AirTemperature")), humi: num(field(we, "RelativeHumidity")),
+      weather: (w => (w && w !== "-99" ? w : null))(field(we, "Weather")),
+      rain: num(field(field(we, "Now"), "Precipitation")),
+      pres: num(field(we, "AirPressure")),
+    };
+  }).filter((s) => s.lat !== null && s.lon !== null);
+}
+
+function distKm(a, b, c, d) {
+  const R = 6371, r = Math.PI / 180;
+  const x = (d - b) * r * Math.cos(((a + c) / 2) * r), y = (c - a) * r;
+  return Math.sqrt(x * x + y * y) * R;
+}
+
+// 鄉鎮預報：未來 24 小時，每 3 小時一筆
+async function townForecast(env, place) {
+  const code = COUNTY_3DAY[place.county];
+  if (!code) return { points: [], lat: null, lon: null };
+  const data = await cwa(env, `F-D0047-${code}`, { LocationName: place.town }, 1800);
+  const recs = field(data, "records") || {};
+  const groups = field(recs, "Locations") || [];
+  const locs = (Array.isArray(groups) ? groups : [groups]).flatMap((g) => field(g, "Location") || []);
+  const loc = locs.find((l) => tw(field(l, "LocationName")) === place.town) || locs[0];
+  if (!loc) return { points: [], lat: null, lon: null };
+
+  const byTime = new Map();   // 時間 → { temp, humi, pop, wx, code }
+  const spans = [];           // 降雨機率是一段時間的值
+  for (const el of field(loc, "WeatherElement") || []) {
+    for (const t of field(el, "Time") || []) {
+      const vals = Object.assign({}, ...(field(t, "ElementValue") || []));
+      const at = field(t, "DataTime") || field(t, "StartTime");
+      const end = field(t, "EndTime");
+      const p = byTime.get(at) || {};
+      if (field(vals, "Temperature") !== undefined) p.temp = num(field(vals, "Temperature"));
+      if (field(vals, "RelativeHumidity") !== undefined) p.humi = num(field(vals, "RelativeHumidity"));
+      if (field(vals, "Weather") !== undefined) { p.wx = field(vals, "Weather"); p.code = field(vals, "WeatherCode"); }
+      if (field(vals, "ProbabilityOfPrecipitation") !== undefined) {
+        spans.push({ from: Date.parse(at), to: Date.parse(end || at) + 1, pop: num(field(vals, "ProbabilityOfPrecipitation")) });
+      }
+      byTime.set(at, p);
+    }
+  }
+  const now = Date.now() - 90 * 60 * 1000;
+  const points = [...byTime.entries()]
+    .map(([at, p]) => ({ t: Date.parse(at), ...p }))
+    .filter((p) => Number.isFinite(p.t) && p.t >= now && p.temp !== undefined)
+    .sort((a, b) => a.t - b.t)
+    .slice(0, 9)
+    .map((p) => ({ ...p, pop: spans.find((s) => p.t >= s.from && p.t < s.to)?.pop ?? null }));
+  return { points, lat: num(field(loc, "Latitude")), lon: num(field(loc, "Longitude")) };
+}
+
+// 裝置現在在哪：Wi-Fi 記錄 → 手機熱點用 GPS → 預設位置
+async function placeOfDevice(env, device, lat, lon) {
+  const [info, latest] = await Promise.all([
+    fetchJSON(`${devUrl(device)}/info.json`), fetchJSON(`${devUrl(device)}/latest.json`),
+  ]);
+  const ssid = latest?.ssid;
+  const wp = ssid ? info?.wifiPlaces?.[ssidKey(ssid)] : null;
+  const def = info?.place?.county ? info.place : DEFAULT_PLACE;
+  if (wp?.mobile) {
+    if (lat !== null && lon !== null) {
+      const near = await nearestTown(env, lat, lon);
+      if (near) return { ...near, source: "mobile", ssid };
+    }
+    return { ...(info?.lastMobile?.county ? info.lastMobile : def), source: "mobile-fallback", ssid };
+  }
+  if (wp?.county) return { county: tw(wp.county), town: tw(wp.town), source: "wifi", ssid };
+  return { county: tw(def.county), town: tw(def.town), source: info?.place ? "default" : "builtin", ssid };
+}
+
+async function nearestTown(env, lat, lon) {
+  const list = await stations(env);
+  let best = null, bd = Infinity;
+  for (const s of list) {
+    const d = distKm(lat, lon, s.lat, s.lon);
+    if (d < bd && s.county && s.town) { bd = d; best = s; }
+  }
+  return best ? { county: best.county, town: best.town, km: Math.round(bd * 10) / 10 } : null;
+}
+
+async function outdoorFor(env, place) {
+  const [list, fc] = await Promise.all([stations(env), townForecast(env, place).catch(() => ({ points: [] }))]);
+  const ok = (s) => s.temp !== null;
+  // 先找同一個鄉鎮的測站；沒有的話找離鄉鎮代表點最近的
+  let pick = list.filter((s) => ok(s) && s.county === place.county && s.town === place.town)
+    .sort((a, b) => Date.parse(b.time || 0) - Date.parse(a.time || 0))[0];
+  if (!pick && fc.lat !== null) {
+    let bd = Infinity;
+    for (const s of list) if (ok(s)) { const d = distKm(fc.lat, fc.lon, s.lat, s.lon); if (d < bd) { bd = d; pick = s; } }
+  }
+  const rainSoon = fc.points.slice(0, 4).find((p) => (p.pop ?? 0) >= 50) || null;
+  return {
+    place,
+    obs: pick ? { station: pick.name, town: pick.town, time: pick.time, temp: pick.temp, humi: pick.humi, weather: pick.weather, rain: pick.rain } : null,
+    forecast: fc.points,
+    rainSoon: rainSoon ? { t: rainSoon.t, pop: rainSoon.pop } : null,
+    updatedAt: Date.now(),
+  };
+}
+
+async function handleOutdoor(request, env, cors, path) {
+  const u = new URL(request.url);
+  const lat = num(u.searchParams.get("lat")), lon = num(u.searchParams.get("lon"));
+  if (path === "/geo") {
+    if (lat === null || lon === null) return json({ error: "需要 lat、lon" }, 400, cors);
+    return json(await nearestTown(env, lat, lon) || { error: "找不到附近的鄉鎮" }, 200, cors);
+  }
+  if (path === "/outdoor/debug") {   // 檢查氣象署回傳的格式（不含金鑰）
+    const ds = u.searchParams.get("ds") || "F-D0047-069";
+    const data = await cwa(env, ds, u.searchParams.get("town") ? { LocationName: u.searchParams.get("town") } : {}, 60);
+    const show = (o, depth = 0) => {
+      if (depth > 5 || o === null || typeof o !== "object") return typeof o === "string" ? o.slice(0, 40) : o;
+      if (Array.isArray(o)) return [`(${o.length} 筆)`, show(o[0], depth + 1)];
+      return Object.fromEntries(Object.keys(o).slice(0, 15).map((k) => [k, show(o[k], depth + 1)]));
+    };
+    return json(show(data), 200, cors);
+  }
+  let place;
+  if (u.searchParams.get("county")) place = { county: tw(u.searchParams.get("county")), town: tw(u.searchParams.get("town")), source: "query" };
+  else if (u.searchParams.get("device")) place = await placeOfDevice(env, cleanId(u.searchParams.get("device")), lat, lon);
+  else if (lat !== null && lon !== null) place = { ...(await nearestTown(env, lat, lon) || DEFAULT_PLACE), source: "gps" };
+  else place = { ...DEFAULT_PLACE, source: "builtin" };
+  return json(await outdoorFor(env, place), 200, cors);
 }
 
 // ---------- 小工具 ----------

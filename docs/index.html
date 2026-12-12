@@ -54,6 +54,22 @@
     .dev-row .sim { margin-left: auto; align-self: end; }
     .empty { text-align: center; padding: 36px 20px; background: var(--surface); border-radius: var(--radius-lg); color: var(--muted); }
 
+    /* ---------- 外面的天氣卡 ---------- */
+    .wxcard { display: flex; align-items: center; gap: 14px; text-decoration: none; color: inherit;
+              background: var(--surface); border-radius: var(--radius-lg); padding: 14px 18px; box-shadow: var(--shadow); margin-bottom: 14px; }
+    .wxcard .i { font-size: 38px; line-height: 1; }
+    .wxcard .t { font-size: 34px; font-weight: 600; line-height: 1; }
+    .wxcard .d { font-size: 14px; color: var(--muted); line-height: 1.45; flex: 1; min-width: 0; }
+    .wxcard .d b { color: var(--ink); font-weight: 600; }
+    .wxcard .rain { color: var(--damp); font-weight: 600; }
+    .wxcard .where { font-size: 12px; color: var(--muted); }
+    .wxcard button { margin-left: auto; }
+    .dev-out { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+    .dev-out b { color: var(--ink); font-weight: 600; }
+    .dev-out .rain { color: var(--damp); font-weight: 600; }
+    .radios label { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+    .radios input { width: 20px; height: 20px; accent-color: var(--ink); }
+
     /* ---------- 設定頁（分組清單）---------- */
     .settings h1 { font-size: 30px; margin: 6px 0 18px; }
     .group-title { font-size: 13px; color: var(--muted); margin: 22px 4px 8px; }
@@ -102,6 +118,7 @@
       <h1 id="hello">你好</h1>
     </div>
     <p class="summary" id="summary">正在讀取裝置…</p>
+    <div class="wxcard hidden" id="wxcard" role="region" aria-label="你現在位置的天氣"></div>
     <div class="devices" id="devices"></div>
   </section>
 
@@ -189,10 +206,34 @@
   <h2 id="actTitle"></h2>
   <p class="lead" id="actLead"></p>
   <div class="actions">
+    <button class="btn soft" id="actPlace" type="button">設定位置</button>
     <button class="btn soft" id="actWifi" type="button">Wi-Fi 設定</button>
     <button class="btn soft" id="actOpen" type="button">查看詳細數據</button>
     <button class="btn danger" id="actDelete" type="button">刪除裝置</button>
   </div>
+</div>
+
+<div class="sheet" id="placeSheet" role="dialog" aria-labelledby="placeTitle">
+  <h2 id="placeTitle">位置</h2>
+  <p class="lead">室外天氣和預報會用這台裝置所在的鄉鎮。系統會記住每個 Wi-Fi 在哪裡，之後連上就自動切換。</p>
+  <h3 style="margin-top:0">預設位置</h3>
+  <div class="row2">
+    <label class="field"><span>縣市</span><select id="pCounty"></select></label>
+    <label class="field"><span>鄉鎮市區</span><input id="pTown" placeholder="泰山區" maxlength="10"></label>
+  </div>
+  <button class="btn soft" id="pGps" type="button" style="width:100%">📍 用手機現在的位置</button>
+  <div id="pWifiBox">
+    <h3>目前連的 Wi-Fi：<span id="pSsid"></span></h3>
+    <div class="radios">
+      <label><input type="radio" name="pMode" value="here"> 它就在上面這個位置</label>
+      <label><input type="radio" name="pMode" value="mobile"> 它是手機熱點，位置跟著手機</label>
+      <label><input type="radio" name="pMode" value="none"> 不記錄</label>
+    </div>
+  </div>
+  <h3>記住的 Wi-Fi</h3>
+  <ul class="wlist" id="pList"></ul>
+  <button class="btn" id="pSave" type="button" style="width:100%; margin-top:8px">儲存位置</button>
+  <div class="msg" id="pMsg"></div>
 </div>
 
 <div class="sheet" id="wifiSheet" role="dialog" aria-labelledby="wifiTitle">
@@ -262,6 +303,8 @@
     }));
     try { localStorage.setItem("deviceIds", JSON.stringify(ids)); } catch {}
     renderAll();
+    renderWxCard();
+    loadDeviceOutdoors();
     if (isAdmin()) checkOldData();
   }
 
@@ -325,6 +368,7 @@
             </div>
             <div class="comfort">${comfortSVG(latest?.temp, latest?.humi, { tone: v.tone })}</div>
           </div>
+          ${info?.simulated ? "" : `<div class="dev-out" data-out="${esc(id)}">${outLine(id)}</div>`}
           <div class="dev-row">
             <span>濕度<b class="num">${fmtNum(latest?.humi, 0)}<small>%</small></b></span>
             <span>氣壓<b class="num">${fmtNum(latest?.pres, 0)}<small>hPa</small></b></span>
@@ -693,6 +737,123 @@
     const res = await fetch(AI_URL + "/push/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => null);
     const d = res ? await res.json().catch(() => ({})) : {};
     toast(res?.ok ? "已送出，幾秒內會跳出通知" : "傳送失敗：" + (d.error || "稍後再試"));
+  });
+
+  // ===== 你現在位置的天氣（這支手機／電腦）=====
+  async function renderWxCard(ask = false) {
+    const card = $("wxcard");
+    let out = null;
+    try { out = await fetchHereOutdoor({ ask }); } catch {}
+    card.classList.remove("hidden");
+    if (!out?.obs) {
+      card.innerHTML = `<div class="i">📍</div><div class="d"><b>你現在的位置</b><br>${ask ? "拿不到定位，請允許這個網站使用位置。" : "看看你身邊的天氣和預報"}</div>
+        <button class="btn soft" id="hereBtn" type="button">顯示</button>`;
+      $("hereBtn").onclick = () => { $("hereBtn").disabled = true; renderWxCard(true); };
+      return;
+    }
+    const o = out.obs, fc = out.forecast || [];
+    const lo = Math.min(...fc.slice(0, 5).map((p) => p.temp ?? 99)), hi = Math.max(...fc.slice(0, 5).map((p) => p.temp ?? -99));
+    card.innerHTML = `<div class="i">${wxIcon(o.weather || fc[0]?.wx || "")}</div>
+      <div class="t num">${fmtNum(o.temp, 1)}°</div>
+      <div class="d"><span class="where">📍 你在${esc(out.place.town || "")}</span><br>${esc(o.weather || fc[0]?.wx || "")}${o.humi !== null ? `，濕度 ${o.humi}%` : ""}<br>
+      ${out.rainSoon ? `<span class="rain">${esc(hourText(out.rainSoon.t))}降雨機率 ${out.rainSoon.pop}%</span>` : fc.length ? `接下來 ${fmtNum(lo, 0)}～${fmtNum(hi, 0)}°C，不太會下雨` : ""}</div>`;
+  }
+
+  // ===== 每台裝置那裡的室外天氣（卡片上的一行）=====
+  const outdoors = {};   // id → 室外資料
+  function outLine(id) {
+    const out = outdoors[id];
+    if (!out?.obs) return "";
+    const o = out.obs;
+    return `${wxIcon(o.weather || out.forecast?.[0]?.wx || "")} 那裡外面 <b>${fmtNum(o.temp, 1)}°</b>（${esc(out.place.town || "")}）
+      ${out.rainSoon ? `<span class="rain">，${esc(hourText(out.rainSoon.t))}可能下雨</span>` : ""}`;
+  }
+  async function loadDeviceOutdoors() {
+    for (const id of sortedIds()) {
+      if (devices[id].info?.simulated) continue;
+      try {
+        outdoors[id] = await fetchOutdoor(id);
+        const el = document.querySelector(`[data-out="${CSS.escape(id)}"]`);
+        if (el) el.innerHTML = outLine(id);
+      } catch {}
+    }
+  }
+
+  // ===== 設定位置 =====
+  const COUNTIES = ["基隆市", "臺北市", "新北市", "桃園市", "新竹市", "新竹縣", "苗栗縣", "臺中市", "彰化縣", "南投縣", "雲林縣",
+                    "嘉義市", "嘉義縣", "臺南市", "高雄市", "屏東縣", "宜蘭縣", "花蓮縣", "臺東縣", "澎湖縣", "金門縣", "連江縣"];
+  $("pCounty").innerHTML = COUNTIES.map((c) => `<option>${c}</option>`).join("");
+  const ssidKey = (s) => encodeURIComponent(String(s)).replace(/\./g, "%2E");
+  let placeFor = null;
+
+  function openPlace(id) {
+    placeFor = id;
+    const info = devices[id]?.info || {}, ssid = devices[id]?.latest?.ssid;
+    $("placeTitle").textContent = `${info.name || id} 的位置`;
+    $("pCounty").value = info.place?.county || "新北市";
+    $("pTown").value = info.place?.town || "";
+    $("pMsg").textContent = "";
+    $("pWifiBox").classList.toggle("hidden", !ssid);
+    $("pSsid").textContent = ssid || "";
+    const wp = ssid ? info.wifiPlaces?.[ssidKey(ssid)] : null;
+    const mode = wp?.mobile ? "mobile" : wp ? "here" : "none";
+    document.querySelectorAll('input[name="pMode"]').forEach((r) => (r.checked = r.value === mode));
+    renderPlaceList();
+    Sheet.open("placeSheet");
+  }
+
+  function renderPlaceList() {
+    const wps = devices[placeFor]?.info?.wifiPlaces || {};
+    const keys = Object.keys(wps);
+    $("pList").innerHTML = keys.length ? keys.map((k) => `<li><span class="t">${esc(decodeURIComponent(k))}
+        <small>${wps[k].mobile ? "手機熱點，位置跟著手機" : esc((wps[k].county || "") + (wps[k].town || ""))}</small></span>
+        <button type="button" data-k="${esc(k)}">移除</button></li>`).join("")
+      : `<li class="muted">還沒有記住任何 Wi-Fi。</li>`;
+  }
+
+  $("actPlace").addEventListener("click", () => openPlace(actFor));
+  $("pGps").addEventListener("click", async () => {
+    $("pMsg").className = "msg"; $("pMsg").textContent = "定位中…";
+    const pos = await phonePosition();
+    if (!pos) { $("pMsg").className = "msg err"; $("pMsg").textContent = "拿不到手機位置，請允許這個網站使用定位。"; return; }
+    try {
+      const g = await (await fetch(`${WORKER_URL}/geo?lat=${pos.lat.toFixed(4)}&lon=${pos.lon.toFixed(4)}`)).json();
+      if (!g.county) throw new Error(g.error || "找不到");
+      $("pCounty").value = g.county; $("pTown").value = g.town;
+      $("pMsg").className = "msg ok"; $("pMsg").textContent = `你現在在${g.county}${g.town}`;
+    } catch (err) { $("pMsg").className = "msg err"; $("pMsg").textContent = "定位失敗：" + err.message; }
+  });
+
+  $("pList").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-k]");
+    if (!b) return;
+    try {
+      await dbWrite("DELETE", `/devices/${placeFor}/info/wifiPlaces/${b.dataset.k}.json`);
+      delete devices[placeFor].info.wifiPlaces[b.dataset.k];
+      renderPlaceList();
+    } catch (err) { toast("移除失敗：" + err.message); }
+  });
+
+  $("pSave").addEventListener("click", async () => {
+    const county = $("pCounty").value, town = $("pTown").value.trim().replace(/台/g, "臺");
+    if (!town) { $("pMsg").className = "msg err"; $("pMsg").textContent = "請填鄉鎮市區，例如「泰山區」。"; return; }
+    const id = placeFor, info = devices[id].info || {}, ssid = devices[id]?.latest?.ssid;
+    try {
+      await dbWrite("PUT", `/devices/${id}/info/place.json`, { county, town });
+      info.place = { county, town };
+      if (ssid) {
+        const mode = document.querySelector('input[name="pMode"]:checked')?.value || "none";
+        const path = `/devices/${id}/info/wifiPlaces/${ssidKey(ssid)}.json`;
+        info.wifiPlaces = info.wifiPlaces || {};
+        if (mode === "here") { await dbWrite("PUT", path, { county, town }); info.wifiPlaces[ssidKey(ssid)] = { county, town }; }
+        else if (mode === "mobile") { await dbWrite("PUT", path, { mobile: true }); info.wifiPlaces[ssidKey(ssid)] = { mobile: true }; }
+        else { await dbWrite("DELETE", path); delete info.wifiPlaces[ssidKey(ssid)]; }
+      }
+      try { sessionStorage.removeItem("outdoor:" + id); } catch {}
+      Sheet.close();
+      toast("位置已儲存");
+      loadDeviceOutdoors();
+    } catch (err) { $("pMsg").className = "msg err"; $("pMsg").textContent = "儲存失敗：" + err.message; }
   });
 
   // ===== 外觀 =====
