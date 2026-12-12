@@ -261,7 +261,7 @@ body.wx-mode[data-sky="night"] .lw-search { background: rgba(30,40,80,.9); }
   background: var(--lw-glass); border: 1px solid var(--lw-line); padding: 8px 14px; border-radius: 999px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .lw-place span { font-weight: 500; color: var(--lw-mut); margin-left: 4px; }
 .lw-now { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
-.lw-icon { font-size: 44px; line-height: 1; }
+.lw-icon { font-size: 44px; line-height: 1; order: 2; align-self: flex-start; margin-top: 4px; }   /* 溫度在左、太陽在右 */
 .lw-icon img { width: 64px; height: auto; display: block; animation: lw-float 4s ease-in-out infinite; }
 @keyframes lw-float { 50% { transform: translateY(-4px) rotate(4deg); } }
 .lw-temp { font-size: 72px; font-weight: 600; line-height: .9; letter-spacing: -1px; }
@@ -288,8 +288,8 @@ body.wx-mode[data-sky="night"] .lw-sum h3 { color: #FFC37A; }
 .lw-stats b { display: block; font-size: 17px; color: var(--lw-ink); font-weight: 650; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lw-hours { padding: 4px 18px 12px; margin-bottom: 8px; }
 .lw-hours .fc { margin-top: 10px; }
-body.wx-mode .fc div { background: rgba(255,255,255,.45); color: var(--lw-mut); }
-body.wx-mode[data-sky="night"] .fc div { background: rgba(255,255,255,.08); }
+body.wx-mode .fc > div { background: rgba(255,255,255,.45); color: var(--lw-mut); }
+body.wx-mode[data-sky="night"] .fc > div { background: rgba(255,255,255,.08); }
 body.wx-mode .fc b { color: var(--lw-ink); }
 .lw-src { font-size: 12px; color: var(--lw-mut); text-align: center; margin: 4px 0 0; }
 .lw-ask { padding: 18px; margin-top: 8px; }
@@ -308,3 +308,17 @@ body.wx-mode .metric, body.wx-mode .panel {
   backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); }
 body.wx-mode .seg button.on { background: rgba(255,255,255,.75); }
 body.wx-mode .hero h1 { color: var(--lw-ink); }
+
+/* ===== 深色（深色模式或晚上的天空）：不用灰色，改用深藍半透明 ===== */
+:root[data-theme="dark"] body.wx-mode, body.wx-mode[data-sky="night"] {
+  --sunken: rgba(255,255,255,.07); --line: rgba(255,255,255,.12); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode {
+  --sunken: rgba(255,255,255,.07); --line: rgba(255,255,255,.12); } }
+:root[data-theme="dark"] body.wx-mode .fc > div, body.wx-mode[data-sky="night"] .fc > div { background: rgba(255,255,255,.07); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .fc > div { background: rgba(255,255,255,.07); } }
+:root[data-theme="dark"] body.wx-mode .lw-search, body.wx-mode[data-sky="night"] .lw-search { background: rgba(26,34,70,.94); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .lw-search { background: rgba(26,34,70,.94); } }
+:root[data-theme="dark"] body.wx-mode .lw-search :is(select, input, .lw-chip), body.wx-mode[data-sky="night"] .lw-search :is(select, input, .lw-chip) { background: rgba(255,255,255,.08); color: #F1F4FF; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .lw-search :is(select, input, .lw-chip) { background: rgba(255,255,255,.08); color: #F1F4FF; } }
+:root[data-theme="dark"] body.wx-mode .seg button.on, body.wx-mode[data-sky="night"] .seg button.on { background: rgba(255,255,255,.16); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .seg button.on { background: rgba(255,255,255,.16); } }

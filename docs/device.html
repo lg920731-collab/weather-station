@@ -94,7 +94,7 @@
                background: color-mix(in srgb, var(--tone, var(--comfort)) 12%, var(--surface)); color: var(--ink); }
     .advice2 b { color: var(--tone, var(--comfort)); }
     .fc { display: flex; gap: 8px; overflow-x: auto; margin: 14px -18px 0; padding: 0 18px 4px; scroll-snap-type: x mandatory; }
-    .fc div { flex: 0 0 66px; text-align: center; background: var(--sunken); border-radius: 14px; padding: 8px 4px; scroll-snap-align: start; font-size: 12px; color: var(--muted); }
+    .fc > div { flex: 0 0 66px; text-align: center; background: var(--sunken); border-radius: 14px; padding: 8px 4px; scroll-snap-align: start; font-size: 12px; color: var(--muted); }
     .fc .i { font-size: 22px; margin: 2px 0; }
     .fc b { display: block; font-size: 18px; color: var(--ink); font-weight: 600; }
     .fc .pop { color: var(--damp); font-weight: 600; }
@@ -233,7 +233,6 @@
   function render() {
     if (!latest) return;
     try { localStorage.setItem("lastLatest:" + DEVICE, JSON.stringify(latest)); } catch {}   // 記住最後一筆，沒網路時還能顯示
-    $("devNet").textContent = latest.ssid ? `📶 ${latest.ssid}，${signalText(latest.rssi)}` : "";
     $("temp").textContent = fmt(latest.temp, 1);
     $("humi").textContent = fmt(latest.humi, 0);
     $("pres").textContent = fmt(latest.pres, 0);
@@ -257,6 +256,7 @@
     status.classList.toggle("live", !offline && navigator.onLine);
     status.classList.toggle("off", offline || !navigator.onLine);
     $("statusText").textContent = !navigator.onLine ? "手機沒有網路" : offline ? `離線 ${timeAgo(age).replace("前", "")}` : "即時";
+    $("devNet").textContent = netText(latest);
 
     // 一句話 + 舒適度圖
     const v = verdictOf(latest, { online: !offline });

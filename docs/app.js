@@ -57,6 +57,15 @@ function signalText(rssi) {
   return rssi >= -60 ? "訊號很好" : rssi >= -70 ? "訊號良好" : rssi >= -80 ? "訊號普通" : "訊號微弱";
 }
 
+// 板子的 Wi-Fi 狀態：離線時只能說「上次連的是哪個」，不能說現在有連上
+function netText(latest) {
+  if (!latest?.ssid) return "";
+  const age = typeof latest.t === "number" ? Date.now() - latest.t : Infinity;
+  return age > OFFLINE_AFTER_MS
+    ? `📶 上次連 ${latest.ssid}（${timeAgo(age)}）`
+    : `📶 ${latest.ssid}，${signalText(latest.rssi)}`;
+}
+
 // 舒適度圖：橫軸溫度、縱軸濕度，綠色框是舒適範圍，點是現在
 //   large = 裝置頁的大圖（有刻度和文字）
 function comfortSVG(temp, humi, { large = false, tone = "ok" } = {}) {

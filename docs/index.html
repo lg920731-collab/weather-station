@@ -71,7 +71,7 @@
     .wx-pick select, .wx-pick input { min-width: 0; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--sunken); color: var(--ink); }
     .wx-h { font-size: 15px; font-weight: 650; margin: 22px 2px 10px; }
     .fc { display: flex; gap: 8px; overflow-x: auto; margin: 14px -18px 0; padding: 0 18px 4px; scroll-snap-type: x mandatory; }
-    .fc div { flex: 0 0 66px; text-align: center; background: var(--sunken); border-radius: 14px; padding: 8px 4px; scroll-snap-align: start; font-size: 12px; color: var(--muted); }
+    .fc > div { flex: 0 0 66px; text-align: center; background: var(--sunken); border-radius: 14px; padding: 8px 4px; scroll-snap-align: start; font-size: 12px; color: var(--muted); }
     .fc .i { font-size: 22px; margin: 2px 0; }
     .fc b { display: block; font-size: 18px; color: var(--ink); font-weight: 600; }
     .fc .pop { color: var(--damp); font-weight: 600; }
@@ -109,6 +109,7 @@
     .wlist li button { border: 0; background: none; color: var(--alert); cursor: pointer; font-weight: 600; }
     .now { color: var(--comfort); font-size: 12px; font-weight: 600; margin-left: 6px; }
     .nearby { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 16px; }
+    #wifiList .last { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
     .nearby button { border: 1px solid var(--line); background: var(--sunken); border-radius: 999px; padding: 7px 12px; font-size: 14px; cursor: pointer; }
     .nearby button small { color: var(--muted); margin-left: 4px; }
     .nearby button.added { opacity: .45; cursor: default; }
@@ -638,10 +639,12 @@
     try {
       const [nets0, scan] = await Promise.all([dbRead(`/deviceWifi/${wifiFor}.json`), dbRead(`/deviceScan/${wifiFor}.json`).catch(() => null)]);
       const nets = nets0 || {};
-      const cur = devices[wifiFor]?.latest?.ssid;
+      const lt = devices[wifiFor]?.latest;
+      const online = typeof lt?.t === "number" && Date.now() - lt.t <= OFFLINE_AFTER_MS;
+      const cur = lt?.ssid;
       const keys = Object.keys(nets);
       ul.innerHTML = keys.length
-        ? keys.map((k) => `<li><span class="t">${esc(nets[k].ssid)}${nets[k].ssid === cur ? `<span class="now">目前連線</span>` : ""}
+        ? keys.map((k) => `<li><span class="t">${esc(nets[k].ssid)}${nets[k].ssid === cur ? (online ? `<span class="now">目前連線</span>` : `<span class="last">上次連線・${esc(timeAgo(Date.now() - lt.t))}</span>`) : ""}
             <small>${nets[k].pass ? "有密碼" : "開放網路"}</small></span>
             <button type="button" data-k="${esc(k)}">移除</button></li>`).join("")
         : `<li class="muted">清單是空的。板子現在只會連它自己記住的那一組${cur ? `（${esc(cur)}）` : ""}。</li>`;

@@ -1301,7 +1301,14 @@ void drawPageNetwork() {
     display.print("Pass "); display.print(WIFI_AP_PASS);
     display.setCursor(0, 28);
     display.print("IP   "); display.print(WiFi.softAPIP());
-    if (lastTrySSID.length()) {
+    if (manualAP) {
+      // 按三下手動切到 AP：不是連線失敗，不顯示上次連的 Wi-Fi，只提示怎麼切回去
+      display.setCursor(0, 40);
+      display.print("Manual AP mode");
+      display.setCursor(0, 50);
+      display.print("3x FLASH: to WiFi");   // 一行最多 21 個字
+    }
+    else if (lastTrySSID.length()) {
       // 最後一次試著連哪個 Wi-Fi、為什麼失敗（例如密碼錯、訊號太弱）
       display.setCursor(0, 40);
       display.print(apRetrying ? "Trying " : "Tried ");
