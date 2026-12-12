@@ -930,10 +930,10 @@
 
   // ===== 全台分布地圖：氣象署測站資料 → 內插成色塊，疊在地圖上 =====
   const TW_LAYERS = {
-    temp: { title: "氣溫 °C", alpha: 0.62, radius: 0.45,
+    temp: { title: "氣溫 °C", alpha: 0.66, radius: 0.22,
       stops: [[0, "#5B4BC4"], [10, "#3FA0E0"], [15, "#6FD0C0"], [20, "#F3D24C"], [25, "#F4A23C"], [30, "#E85A33"], [35, "#8E1B1B"]],
       labels: [35, 30, 25, 20, 15, 10] },
-    rain: { title: "雨量 mm/時", alpha: 0.85, radius: 0.12, min: 0.5,
+    rain: { title: "雨量 mm/時", alpha: 0.85, radius: 0.1, min: 0.5,
       stops: [[0.5, "#8EC5FF"], [2, "#3E8EF0"], [5, "#7A5CFF"], [10, "#C24FD6"], [20, "#F2CF3C"], [40, "#FFF7A8"]],
       labels: [40, 20, 10, 5, 2, 0.5] },
   };
@@ -958,31 +958,42 @@
     return hexRGB(stops[stops.length - 1][1]);
   }
   // 反距離加權內插：每一格用附近測站的值，越近的站影響越大
+  //   範圍涵蓋本島、澎湖、金門、馬祖；測站先分到格子裡，只找附近的站，手機才算得快
   function twImage(points, cfg) {
-    const S = 21.7, N = 25.5, W = 119.2, E = 122.3, cols = 150, rows = 190;
+    const S = 21.5, N = 26.6, W = 117.9, E = 122.4, step = 0.02;
+    const cols = Math.round((E - W) / step), rows = 260;
     const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
     const y0 = merc(N), y1 = merc(S);
+    const R = cfg.radius, r2max = R * R, B = Math.max(R, 0.1);
+    const bins = new Map(), key = (a, b) => a * 10000 + b;
+    for (const p of points) {
+      const k = key(Math.floor(p[0] / B), Math.floor(p[1] / B));
+      (bins.get(k) || bins.set(k, []).get(k)).push(p);
+    }
     const cv = document.createElement("canvas"); cv.width = cols; cv.height = rows;
     const ctx = cv.getContext("2d"), img = ctx.createImageData(cols, rows);
-    const r2max = cfg.radius * cfg.radius;
     for (let j = 0; j < rows; j++) {
       const lat = (2 * Math.atan(Math.exp(y0 + (y1 - y0) * (j + 0.5) / rows)) - Math.PI / 2) * 180 / Math.PI;
+      const bl = Math.floor(lat / B);
       for (let i = 0; i < cols; i++) {
-        const lon = W + (E - W) * (i + 0.5) / cols;
+        const lon = W + (E - W) * (i + 0.5) / cols, bo = Math.floor(lon / B);
         let sw = 0, sv = 0, near = 1e9;
-        for (const p of points) {
-          const dy = p[0] - lat, dx = (p[1] - lon) * 0.91, d2 = dx * dx + dy * dy;
-          if (d2 > r2max) continue;
-          if (d2 < near) near = d2;
-          const w = 1 / (d2 + 0.0004); sw += w; sv += w * p[2];
+        for (let a = bl - 1; a <= bl + 1; a++) for (let b = bo - 1; b <= bo + 1; b++) {
+          const list = bins.get(key(a, b)); if (!list) continue;
+          for (const p of list) {
+            const dy = p[0] - lat, dx = (p[1] - lon) * 0.91, d2 = dx * dx + dy * dy;
+            if (d2 > r2max) continue;
+            if (d2 < near) near = d2;
+            const w = 1 / (d2 + 0.0003); sw += w; sv += w * p[2];
+          }
         }
         if (!sw) continue;
         const v = sv / sw;
         if (cfg.min !== undefined && v < cfg.min) continue;
         const k = (j * cols + i) * 4, c = colorAt(cfg.stops, v);
-        const fade = Math.max(0, 1 - Math.sqrt(near) / cfg.radius);   // 離測站越遠越淡
+        const fade = Math.max(0, 1 - Math.sqrt(near) / R);   // 離測站越遠越淡，邊緣自然收掉
         img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2];
-        img.data[k + 3] = Math.round(255 * cfg.alpha * Math.min(1, 0.35 + fade * 1.2));
+        img.data[k + 3] = Math.round(255 * cfg.alpha * Math.min(1, fade * 2.2));
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -1018,8 +1029,8 @@
     document.body.style.overflow = "hidden";
     try { await loadLeaflet(); } catch (err) { $("twFoot").textContent = err.message; return; }
     if (!twMap) {
-      twMap = L.map("twMapCanvas", { zoomControl: false, minZoom: 6, maxZoom: 12, maxBounds: [[19.5, 116.5], [27.5, 125]] })
-        .setView([23.75, 120.95], 7);
+      twMap = L.map("twMapCanvas", { zoomControl: false, minZoom: 6, maxZoom: 12, maxBounds: [[19.5, 116.5], [27.5, 125]], zoomSnap: 0.25 });
+      twMap.fitBounds([[21.85, 119.9], [25.35, 122.05]], { padding: [20, 20] });   // 一打開就剛好看到整個台灣
       const th = document.documentElement.dataset.theme;
       const dark = th === "dark" || (th !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
       // Esri 灰階底圖（不用金鑰）：淺色／深色各一種，讓色塊看得清楚
