@@ -86,7 +86,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (origin && !ALLOWED_ORIGINS.includes(origin)) return json({ error: "不允許的來源" }, 403, cors);
     const url = new URL(request.url);
-    if (url.pathname === "/outdoor" || url.pathname === "/outdoor/debug" || url.pathname === "/geo") {
+    if (url.pathname === "/outdoor" || url.pathname === "/outdoor/debug" || url.pathname === "/geo" || url.pathname === "/map") {
       try { return await handleOutdoor(request, env, cors, url.pathname); }
       catch (err) { return json({ error: String(err.message || err) }, 502, cors); }
     }
@@ -981,6 +981,33 @@ async function stations(env) {
   }).filter((s) => s.lat !== null && s.lon !== null);
 }
 
+// 全台分布圖用：氣溫（自動氣象站）或過去 1 小時雨量（自動雨量站）
+async function mapPoints(env, layer) {
+  if (layer === "rain") {
+    const data = await cwa(env, "O-A0002-001", {}, 600);
+    const list = field(field(data, "records"), "Station") || [];
+    let time = null;
+    const points = [];
+    for (const s of list) {
+      const geo = field(s, "GeoInfo") || {};
+      const coords = field(geo, "Coordinates") || [];
+      const c = coords.find((x) => /WGS84/i.test(field(x, "CoordinateName") || "")) || coords[0] || {};
+      const lat = num(field(c, "StationLatitude")), lon = num(field(c, "StationLongitude"));
+      const re = field(s, "RainfallElement") || {};
+      const raw = Number(field(field(re, "Past1hr"), "Precipitation"));
+      if (lat === null || lon === null || !Number.isFinite(raw) || raw < -900) continue;   // -998 之類＝儀器沒資料
+      const v = raw < 0 ? 0 : raw;   // 有些站用負值代表「沒下雨」
+      time = time || field(field(s, "ObsTime"), "DateTime");
+      points.push([+lat.toFixed(3), +lon.toFixed(3), v, field(s, "StationName")]);
+    }
+    return { layer, unit: "mm", time, points };
+  }
+  const list = await stations(env);
+  const ok = list.filter((s) => s.temp !== null);
+  return { layer: "temp", unit: "°C", time: ok[0]?.time || null,
+    points: ok.map((s) => [+s.lat.toFixed(3), +s.lon.toFixed(3), s.temp, s.name]) };
+}
+
 function distKm(a, b, c, d) {
   const R = 6371, r = Math.PI / 180;
   const x = (d - b) * r * Math.cos(((a + c) / 2) * r), y = (c - a) * r;
@@ -1080,6 +1107,11 @@ async function outdoorFor(env, place) {
 async function handleOutdoor(request, env, cors, path) {
   const u = new URL(request.url);
   const lat = num(u.searchParams.get("lat")), lon = num(u.searchParams.get("lon"));
+  if (path === "/map") {   // 全台氣溫／雨量分布
+    const layer = u.searchParams.get("layer") === "rain" ? "rain" : "temp";
+    try { return json(await mapPoints(env, layer), 200, cors); }
+    catch (err) { return json({ error: err.message }, 502, cors); }
+  }
   if (path === "/geo") {
     if (lat === null || lon === null) return json({ error: "需要 lat、lon" }, 400, cors);
     return json(await nearestTown(env, lat, lon) || { error: "找不到附近的鄉鎮" }, 200, cors);

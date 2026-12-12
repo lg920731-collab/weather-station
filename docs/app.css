@@ -322,3 +322,26 @@ body.wx-mode .hero h1 { color: var(--lw-ink); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .lw-search :is(select, input, .lw-chip) { background: rgba(255,255,255,.08); color: #F1F4FF; } }
 :root[data-theme="dark"] body.wx-mode .seg button.on, body.wx-mode[data-sky="night"] .seg button.on { background: rgba(255,255,255,.16); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .seg button.on { background: rgba(255,255,255,.16); } }
+
+/* ===== 全台分布地圖（氣溫／雨量）===== */
+.lw-find + .lw-find { margin-left: 8px; }
+.tw-map { position: fixed; inset: 0; z-index: 60; background: #DCE6F0; }
+.tw-map-canvas { position: absolute; inset: 0; }
+.tw-legend { position: absolute; z-index: 500; left: 14px; top: calc(env(safe-area-inset-top) + 14px); min-width: 92px;
+  padding: 10px 12px; border-radius: 18px; background: rgba(255,255,255,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  color: #1D2B4F; font-size: 13px; box-shadow: 0 6px 20px rgba(20,30,60,.15); }
+.tw-legend b { display: block; font-size: 15px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid rgba(0,0,0,.08); }
+.tw-scale { display: grid; grid-template-columns: 6px 1fr; gap: 0 10px; }
+.tw-bar { border-radius: 3px; grid-row: 1 / span 6; }
+.tw-scale span { line-height: 1.75; font-variant-numeric: tabular-nums; }
+.tw-btns { position: absolute; z-index: 500; right: 14px; top: calc(env(safe-area-inset-top) + 14px); display: grid; gap: 10px; justify-items: end; }
+.tw-btn { width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); font-size: 19px; line-height: 1;
+  display: grid; place-items: center; cursor: pointer; background: rgba(255,255,255,.82); color: #1D2B4F;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 6px 20px rgba(20,30,60,.15); }
+.tw-layers { display: grid; gap: 4px; padding: 4px; border-radius: 28px; background: rgba(255,255,255,.6); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 6px 20px rgba(20,30,60,.15); }
+.tw-layers .tw-btn { box-shadow: none; background: transparent; border-color: transparent; }
+.tw-layers .tw-btn.on { background: #1D2B4F; }
+.tw-foot { position: absolute; z-index: 500; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 18px);
+  padding: 9px 16px; border-radius: 999px; background: rgba(255,255,255,.85); color: #1D2B4F; font-size: 13px; white-space: nowrap;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 6px 20px rgba(20,30,60,.15); }
+.tw-map .leaflet-control-attribution { font-size: 10px; }

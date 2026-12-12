@@ -270,6 +270,19 @@
   </form>
 </div>
 
+<!-- ===== 全台分布地圖（氣溫／雨量）===== -->
+<div class="tw-map hidden" id="twMap" role="dialog" aria-modal="true" aria-label="全台天氣分布">
+  <div id="twMapCanvas" class="tw-map-canvas"></div>
+  <div class="tw-legend" id="twLegend"></div>
+  <div class="tw-btns">
+    <button type="button" class="tw-btn" id="twClose" aria-label="關閉地圖">✕</button>
+    <div class="tw-layers" role="radiogroup" aria-label="圖層">
+      <button type="button" class="tw-btn on" data-layer="temp" role="radio" aria-checked="true" aria-label="氣溫">🌡️</button>
+      <button type="button" class="tw-btn" data-layer="rain" role="radio" aria-checked="false" aria-label="雨量">🌧️</button>
+    </div>
+  </div>
+  <div class="tw-foot" id="twFoot">讀取中…</div>
+</div>
 <script>
   // ===== 設定 =====
   const DB_URL  = "https://weather-station-5099b-default-rtdb.asia-southeast1.firebasedatabase.app";
@@ -804,6 +817,7 @@
     return `
     <div class="lw-hero">
       <div class="lw-top"><div class="lw-place">${esc(greeting())} <span>➤ ${esc(out.place.town || "")}</span></div>
+        <button class="lw-find" id="wxMap" type="button" aria-label="全台氣溫、雨量分布">🗺️</button>
         <button class="lw-find" id="wxFind" type="button" aria-label="搜尋其他地區">🔍</button></div>
       ${searchBar(false)}
       <div class="lw-now">
@@ -881,6 +895,7 @@
     const label = how === "gps" ? "目前位置" : how === "device" ? (devices[wxTarget.id]?.info?.name || "裝置所在地") : "搜尋的地點";
     card.innerHTML = heroHTML(out, label, note);
     bindSearch(false);
+    $("wxMap").onclick = () => openMap();
   }
 
   // 小小的搜尋：右上角放大鏡 → 展開一列
@@ -912,6 +927,116 @@
     form.querySelectorAll("[data-dev]").forEach((b) => b.onclick = () => { wxTarget = { type: "device", id: b.dataset.dev }; renderHere(); });
     form.querySelector("[data-gps]").onclick = () => { wxTarget = { type: "gps" }; renderHere(); };
   }
+
+  // ===== 全台分布地圖：氣象署測站資料 → 內插成色塊，疊在地圖上 =====
+  const TW_LAYERS = {
+    temp: { title: "氣溫 °C", alpha: 0.62, radius: 0.45,
+      stops: [[0, "#5B4BC4"], [10, "#3FA0E0"], [15, "#6FD0C0"], [20, "#F3D24C"], [25, "#F4A23C"], [30, "#E85A33"], [35, "#8E1B1B"]],
+      labels: [35, 30, 25, 20, 15, 10] },
+    rain: { title: "雨量 mm/時", alpha: 0.85, radius: 0.12, min: 0.5,
+      stops: [[0.5, "#8EC5FF"], [2, "#3E8EF0"], [5, "#7A5CFF"], [10, "#C24FD6"], [20, "#F2CF3C"], [40, "#FFF7A8"]],
+      labels: [40, 20, 10, 5, 2, 0.5] },
+  };
+  let twMap = null, twOverlay = null, twLayer = "temp";
+  const twData = {};
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    return new Promise((ok, fail) => {
+      const css = document.createElement("link"); css.rel = "stylesheet";
+      css.href = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"; document.head.appendChild(css);
+      const js = document.createElement("script"); js.src = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js";
+      js.onload = () => ok(); js.onerror = () => fail(new Error("地圖元件載入失敗，檢查網路")); document.head.appendChild(js);
+    });
+  }
+  const hexRGB = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  function colorAt(stops, v) {
+    if (v <= stops[0][0]) return hexRGB(stops[0][1]);
+    for (let i = 1; i < stops.length; i++) if (v <= stops[i][0]) {
+      const [a, ca] = stops[i - 1], [b, cb] = stops[i], t = (v - a) / (b - a), A = hexRGB(ca), B = hexRGB(cb);
+      return A.map((x, k) => Math.round(x + (B[k] - x) * t));
+    }
+    return hexRGB(stops[stops.length - 1][1]);
+  }
+  // 反距離加權內插：每一格用附近測站的值，越近的站影響越大
+  function twImage(points, cfg) {
+    const S = 21.7, N = 25.5, W = 119.2, E = 122.3, cols = 150, rows = 190;
+    const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+    const y0 = merc(N), y1 = merc(S);
+    const cv = document.createElement("canvas"); cv.width = cols; cv.height = rows;
+    const ctx = cv.getContext("2d"), img = ctx.createImageData(cols, rows);
+    const r2max = cfg.radius * cfg.radius;
+    for (let j = 0; j < rows; j++) {
+      const lat = (2 * Math.atan(Math.exp(y0 + (y1 - y0) * (j + 0.5) / rows)) - Math.PI / 2) * 180 / Math.PI;
+      for (let i = 0; i < cols; i++) {
+        const lon = W + (E - W) * (i + 0.5) / cols;
+        let sw = 0, sv = 0, near = 1e9;
+        for (const p of points) {
+          const dy = p[0] - lat, dx = (p[1] - lon) * 0.91, d2 = dx * dx + dy * dy;
+          if (d2 > r2max) continue;
+          if (d2 < near) near = d2;
+          const w = 1 / (d2 + 0.0004); sw += w; sv += w * p[2];
+        }
+        if (!sw) continue;
+        const v = sv / sw;
+        if (cfg.min !== undefined && v < cfg.min) continue;
+        const k = (j * cols + i) * 4, c = colorAt(cfg.stops, v);
+        const fade = Math.max(0, 1 - Math.sqrt(near) / cfg.radius);   // 離測站越遠越淡
+        img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2];
+        img.data[k + 3] = Math.round(255 * cfg.alpha * Math.min(1, 0.35 + fade * 1.2));
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return { url: cv.toDataURL(), bounds: [[S, W], [N, E]] };
+  }
+  function twLegend(cfg) {
+    const grad = `linear-gradient(${cfg.stops.slice().reverse().map(([, c]) => c).join(",")})`;
+    $("twLegend").innerHTML = `<b>${cfg.title}</b><div class="tw-scale"><i class="tw-bar" style="background:${grad}"></i>${cfg.labels.map((l) => `<span>${l}</span>`).join("")}</div>`;
+  }
+  async function twShow(layer) {
+    twLayer = layer;
+    document.querySelectorAll("#twMap [data-layer]").forEach((b) => { const on = b.dataset.layer === layer; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+    const cfg = TW_LAYERS[layer];
+    twLegend(cfg);
+    $("twFoot").textContent = "讀取中…";
+    try {
+      if (!twData[layer] || Date.now() - twData[layer].at > 600000) {
+        const res = await fetch(`${AI_URL}/map?layer=${layer}`);
+        const d = await res.json(); if (!res.ok) throw new Error(d.error || "HTTP " + res.status);
+        twData[layer] = { at: Date.now(), ...d };
+      }
+      if (twLayer !== layer) return;
+      const d = twData[layer], pic = twImage(d.points, cfg);
+      if (twOverlay) twOverlay.remove();
+      twOverlay = L.imageOverlay(pic.url, pic.bounds, { interactive: false }).addTo(twMap);
+      const wet = layer === "rain" ? d.points.filter((p) => p[2] >= 0.5).length : 0;
+      const t = d.time ? new Date(d.time).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false }) + " 觀測" : "";
+      $("twFoot").textContent = `${d.points.length} 個測站・${t}${layer === "rain" ? (wet ? `・${wet} 站有下雨` : "・全台目前沒下雨") : ""}`;
+    } catch (err) { $("twFoot").textContent = "讀取失敗：" + err.message; }
+  }
+  async function openMap() {
+    $("twMap").classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+    try { await loadLeaflet(); } catch (err) { $("twFoot").textContent = err.message; return; }
+    if (!twMap) {
+      twMap = L.map("twMapCanvas", { zoomControl: false, minZoom: 6, maxZoom: 12, maxBounds: [[19.5, 116.5], [27.5, 125]] })
+        .setView([23.75, 120.95], 7);
+      const th = document.documentElement.dataset.theme;
+      const dark = th === "dark" || (th !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+      L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png`,
+        { attribution: "© OpenStreetMap © CARTO・資料：中央氣象署", subdomains: "abcd" }).addTo(twMap);
+      twMap.on("click", (e) => {   // 點地圖：顯示最近的測站
+        const d = twData[twLayer]; if (!d) return;
+        let best = null, bd = 1e9;
+        for (const p of d.points) { const dd = (p[0] - e.latlng.lat) ** 2 + (p[1] - e.latlng.lng) ** 2; if (dd < bd) { bd = dd; best = p; } }
+        if (best) L.popup().setLatLng([best[0], best[1]]).setContent(`<b>${esc(best[3] || "")}</b><br>${best[2]}${twLayer === "rain" ? " mm" : " °C"}`).openOn(twMap);
+      });
+    } else twMap.invalidateSize();
+    twShow(twLayer);
+  }
+  function closeMap() { $("twMap").classList.add("hidden"); document.body.style.overflow = ""; }
+  $("twClose").onclick = closeMap;
+  document.querySelectorAll("#twMap [data-layer]").forEach((b) => b.onclick = () => twShow(b.dataset.layer));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("twMap").classList.contains("hidden")) closeMap(); });
 
   async function renderDeviceWeather() {}   // 裝置所在地改成在搜尋裡切換，一次只看一個地區
 
