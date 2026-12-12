@@ -1022,8 +1022,15 @@
         .setView([23.75, 120.95], 7);
       const th = document.documentElement.dataset.theme;
       const dark = th === "dark" || (th !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-      L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png`,
-        { attribution: "© OpenStreetMap © CARTO・資料：中央氣象署", subdomains: "abcd" }).addTo(twMap);
+      // Esri 灰階底圖（不用金鑰）：淺色／深色各一種，讓色塊看得清楚
+      const base = dark ? "World_Dark_Gray_Base" : "World_Light_Gray_Base";
+      L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${base}/MapServer/tile/{z}/{y}/{x}`,
+        { attribution: "底圖 © Esri・資料：中央氣象署", maxNativeZoom: 16 }).addTo(twMap);
+      twMap.createPane("labels");   // 地名放在色塊上面，才不會被蓋住
+      twMap.getPane("labels").style.zIndex = 450;
+      twMap.getPane("labels").style.pointerEvents = "none";
+      L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${dark ? "World_Dark_Gray_Reference" : "World_Light_Gray_Reference"}/MapServer/tile/{z}/{y}/{x}`,
+        { pane: "labels", maxNativeZoom: 16 }).addTo(twMap);
       twMap.on("click", (e) => {   // 點地圖：顯示最近的測站
         const d = twData[twLayer]; if (!d) return;
         let best = null, bd = 1e9;
