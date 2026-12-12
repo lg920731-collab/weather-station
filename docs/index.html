@@ -828,7 +828,7 @@
     const b = e.target.closest("button[data-k]");
     if (!b) return;
     try {
-      await dbWrite("DELETE", `/devices/${placeFor}/info/wifiPlaces/${b.dataset.k}.json`);
+      await dbWrite("DELETE", `/devices/${placeFor}/info/wifiPlaces/${encodeURIComponent(b.dataset.k)}.json`);
       delete devices[placeFor].info.wifiPlaces[b.dataset.k];
       renderPlaceList();
     } catch (err) { toast("移除失敗：" + err.message); }
@@ -843,7 +843,7 @@
       info.place = { county, town };
       if (ssid) {
         const mode = document.querySelector('input[name="pMode"]:checked')?.value || "none";
-        const path = `/devices/${id}/info/wifiPlaces/${ssidKey(ssid)}.json`;
+        const path = `/devices/${id}/info/wifiPlaces/${encodeURIComponent(ssidKey(ssid))}.json`;
         info.wifiPlaces = info.wifiPlaces || {};
         if (mode === "here") { await dbWrite("PUT", path, { county, town }); info.wifiPlaces[ssidKey(ssid)] = { county, town }; }
         else if (mode === "mobile") { await dbWrite("PUT", path, { mobile: true }); info.wifiPlaces[ssidKey(ssid)] = { mobile: true }; }

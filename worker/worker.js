@@ -1019,6 +1019,7 @@ async function townForecast(env, place) {
   const points = [...byTime.entries()]
     .map(([at, p]) => ({ t: Date.parse(at), ...p }))
     .filter((p) => Number.isFinite(p.t) && p.t >= now && p.temp !== undefined)
+    .filter((p) => ((p.t / 3600000 + 8) % 3 + 3) % 3 === 0)   // 第一天是逐小時，只留每 3 小時一筆
     .sort((a, b) => a.t - b.t)
     .slice(0, 9)
     .map((p) => ({ ...p, pop: spans.find((s) => p.t >= s.from && p.t < s.to)?.pop ?? null }));
@@ -1058,8 +1059,10 @@ async function outdoorFor(env, place) {
   const [list, fc] = await Promise.all([stations(env), townForecast(env, place).catch(() => ({ points: [] }))]);
   const ok = (s) => s.temp !== null;
   // 先找同一個鄉鎮的測站；沒有的話找離鄉鎮代表點最近的
+  // 國道上的測站（名稱像「國一N039K」）排後面，優先用一般氣象站
+  const highway = (s) => /^國\d|[NS]\d{3}K/.test(s.name || "");
   let pick = list.filter((s) => ok(s) && s.county === place.county && s.town === place.town)
-    .sort((a, b) => Date.parse(b.time || 0) - Date.parse(a.time || 0))[0];
+    .sort((a, b) => highway(a) - highway(b) || Date.parse(b.time || 0) - Date.parse(a.time || 0))[0];
   if (!pick && fc.lat !== null) {
     let bd = Infinity;
     for (const s of list) if (ok(s)) { const d = distKm(fc.lat, fc.lon, s.lat, s.lon); if (d < bd) { bd = d; pick = s; } }
