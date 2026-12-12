@@ -281,10 +281,8 @@ function outfitScene(out) {
 
   // ---- 貓咪圖片（Gemini 繪製）：依穿搭和雨傘挑一張 ----
   const umbState = raining ? "open" : rainSoon ? "closed" : "";
-  const CAT_IMGS = ["hot", "tee", "long", "coat", "long-closed", "coat-open"];
-  const want = umbState ? `${wear}-${umbState}` : wear;
-  const pick = CAT_IMGS.includes(want) ? want
-    : umbState === "open" ? "coat-open" : umbState === "closed" ? "long-closed" : wear;
+  // 4 種穿搭 × 3 種雨傘狀態 = 12 張圖，檔名像 cat-tee-open.webp
+  const pick = umbState ? `${wear}-${umbState}` : wear;
   const kid = `<img class="o-cat" src="img/cat-${pick}.webp" alt="" width="99" height="150" decoding="async">`;
 
   // 背景

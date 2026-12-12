@@ -61,18 +61,43 @@
     body.wx-mode, body.wx-mode[data-sky="cloud"] { --lw-a: #C9D8EC; --lw-b: #E4EBF3; --lw-c: #DCE9D3; }
     body.wx-mode[data-sky="sun"]   { --lw-a: #A9D4FA; --lw-b: #E3F1FB; --lw-c: #F6EED2; }
     body.wx-mode[data-sky="rain"]  { --lw-a: #9EAAC2; --lw-b: #C9D1DF; --lw-c: #C7D8CB; }
-    body.wx-mode[data-sky="night"] { --lw-a: #1E2A55; --lw-b: #33427A; --lw-c: #2C4A55; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.45); --lw-line: rgba(255,255,255,.18); }
+    body.wx-mode[data-sky="night"] { --lw-a: #1E2A55; --lw-b: #33427A; --lw-c: #2C4A55; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.45); --lw-line: rgba(255,255,255,.18); --ink: #F1F4FF; --muted: #C3CBEA; --line: rgba(255,255,255,.18); }
+    :root[data-theme="dark"] body.wx-mode { --lw-a: #1A2347; --lw-b: #2B3768; --lw-c: #253F49; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.5); --lw-line: rgba(255,255,255,.16); }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode { --lw-a: #1A2347; --lw-b: #2B3768; --lw-c: #253F49; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.5); --lw-line: rgba(255,255,255,.16); } }
+    /* 環境、設定頁也用同一套毛玻璃 */
+    body.wx-mode { --sunken: rgba(255,255,255,.38); }
+    body.wx-mode .dev, body.wx-mode .group, body.wx-mode .empty {
+      background: var(--lw-glass); border: 1px solid var(--lw-line); box-shadow: 0 8px 24px rgba(30,45,90,.08);
+      backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); }
+    body.wx-mode .dev-row { border-top-color: var(--lw-line); }
+    body.wx-mode .comfort { border-radius: 16px; }
+    body.wx-mode .hello h1, body.wx-mode .settings h1 { color: var(--lw-ink); }
+    body.wx-mode .hello .date, body.wx-mode .summary { color: var(--lw-mut); }
+    body.wx-mode .summary b { color: var(--lw-ink); }
     body.wx-mode .tabbar { background: var(--lw-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top-color: var(--lw-line); }
     body.wx-mode .tabbar button { color: var(--lw-mut); }
     body.wx-mode .tabbar .on { color: var(--lw-ink); }
     .glass { background: var(--lw-glass); border: 1px solid var(--lw-line); border-radius: 22px;
       backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); color: var(--lw-ink); }
     .lw-hero { position: relative; height: 390px; margin: 0 -4px; }
-    .lw-place { border: 0; font: inherit; font-weight: 650; font-size: 15px; color: var(--lw-ink); cursor: pointer;
+    .lw-top { display: flex; align-items: center; gap: 8px; }
+    .lw-find { margin-left: auto; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--lw-line); background: var(--lw-glass);
+      font-size: 16px; cursor: pointer; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+    .lw-search { position: absolute; z-index: 5; left: 0; right: 0; top: 46px; padding: 10px; border-radius: 18px; box-shadow: 0 10px 30px rgba(30,40,80,.18); background: rgba(255,255,255,.85); }
+    body.wx-mode[data-sky="night"] .lw-search { background: rgba(30,40,80,.9); }
+    #wxHere > .lw-search { position: static; margin: 8px 0 12px; }
+    .lw-search-row { display: grid; grid-template-columns: 96px 1fr 38px; gap: 6px; }
+    .lw-search select, .lw-search input { min-width: 0; font: inherit; font-size: 14px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--lw-line); background: rgba(255,255,255,.7); color: #1D2B4F; }
+    .lw-go { border: 0; border-radius: 10px; background: #1D2B4F; color: #fff; font-size: 16px; cursor: pointer; }
+    .lw-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .lw-chip { border: 1px solid var(--lw-line); background: rgba(255,255,255,.6); color: #1D2B4F; font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+    .lw-place { font-weight: 650; font-size: 15px; color: var(--lw-ink);
       background: var(--lw-glass); border: 1px solid var(--lw-line); padding: 8px 14px; border-radius: 999px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
     .lw-place span { font-weight: 500; color: var(--lw-mut); margin-left: 4px; }
     .lw-now { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
-    .lw-icon { font-size: 44px; }
+    .lw-icon { font-size: 44px; line-height: 1; }
+    .lw-icon img { width: 64px; height: auto; display: block; animation: lw-float 4s ease-in-out infinite; }
+    @keyframes lw-float { 50% { transform: translateY(-4px) rotate(4deg); } }
     .lw-temp { font-size: 72px; font-weight: 600; line-height: .9; letter-spacing: -1px; }
     .lw-sub { font-size: 13.5px; color: var(--lw-mut); margin-top: 6px; line-height: 1.45; }
     .lw-ring { position: absolute; right: 2px; top: 52px; width: 96px; text-align: center; }
@@ -174,7 +199,7 @@
     .sheet .actions { display: grid; gap: 10px; margin-top: 6px; }
   </style>
 </head>
-<body>
+<body class="wx-mode" data-sky="cloud">
 <main class="wrap">
 
   <!-- ==================== 環境（室內裝置）==================== -->
@@ -345,7 +370,6 @@
     });
     scrollTo(0, 0);
     if (location.hash !== "#" + name) history.replaceState(null, "", name === "devices" ? location.pathname : "#" + name);
-    document.body.classList.toggle("wx-mode", name === "weather");
     if (name === "weather") loadWeather();
   }
   document.querySelectorAll(".tabbar [data-view]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
@@ -844,7 +868,14 @@
       <circle cx="36" cy="36" r="${r}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round"
         stroke-dasharray="${(c * score / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 36 36)"/></svg>`;
   }
-  function heroHTML(out, how) {
+  // 白天出太陽用太陽圖、晚上用月亮圖（Gemini 繪製），其他天氣用表情符號
+  function skyIcon(sky, sc) {
+    const h = new Date().getHours(), night = h < 6 || h >= 18;
+    if (night) return `<img src="img/moon.webp" alt="晚上" width="64" height="66">`;
+    if (!sc?.raining && /晴|多雲/.test(sky)) return `<img src="img/sun.webp" alt="出太陽" width="64" height="64">`;
+    return wxIcon(sky);
+  }
+  function heroHTML(out, label, note = "") {
     const o = out.obs, fc = out.forecast || [], sc = outfitScene(out), idx = outingIndex(out);
     const sky = o?.weather || fc[0]?.wx || "";
     document.body.dataset.sky = sc?.mood || "cloud";
@@ -852,9 +883,11 @@
       : "";
     return `
     <div class="lw-hero">
-      <button class="lw-place" id="herePick" type="button">${esc(greeting())} <span>➤ ${esc(out.place.town || "")}</span>${how === "gps" ? "" : " ▾"}</button>
+      <div class="lw-top"><div class="lw-place">${esc(greeting())} <span>➤ ${esc(out.place.town || "")}</span></div>
+        <button class="lw-find" id="wxFind" type="button" aria-label="搜尋其他地區">🔍</button></div>
+      ${searchBar(false)}
       <div class="lw-now">
-        <div class="lw-icon">${wxIcon(sky)}</div>
+        <div class="lw-icon">${skyIcon(sky, sc)}</div>
         <div><div class="lw-temp num">${o ? fmtNum(o.temp, 0) : fmtNum(fc[0]?.temp, 0)}°</div>
           <div class="lw-sub">${esc(sky)}${o?.humi != null ? `・濕度 ${o.humi}%` : ""}<br>☂ ${idx?.pop ?? 0}%</div></div>
       </div>
@@ -869,11 +902,11 @@
         <div><i>☂</i><b class="num">${idx?.pop ?? "--"}%</b>降雨機率</div>
         <div><i>💧</i><b class="num">${o?.humi ?? "--"}%</b>濕度</div>
         <div><i>🌡</i><b class="num">${sc ? `${Math.round(sc.lo)}～${Math.round(sc.hi)}°` : "--"}</b>今明溫度</div>
-        <div><i>📍</i><b>${esc(out.place.town || "--")}</b>${how === "gps" ? "你的位置" : "你選的地點"}</div>
+        <div><i>📍</i><b>${esc(out.place.town || "--")}</b>${esc(label)}</div>
       </div>
     </div>
     ${fc.length ? `<div class="glass lw-hours">${fcStrip(fc)}</div>` : ""}
-    ${o ? `<p class="lw-src">中央氣象署 ${esc(o.station)} 測站，${o.time ? timeAgo(Date.now() - Date.parse(o.time)) : ""}觀測・點上方地名可以換地點</p>` : ""}`;
+    ${o ? `<p class="lw-src">${note ? esc(note) + "・" : ""}中央氣象署 ${esc(o.station)} 測站，${o.time ? timeAgo(Date.now() - Date.parse(o.time)) : ""}觀測</p>` : ""}`;
   }
   function deviceWxCard(out, names) {
     const o = out.obs, fc = out.forecast || [], sc = outfitScene(out);
@@ -901,59 +934,72 @@
     try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), k: p.county + p.town, data })); } catch {}
     return data;
   }
-  async function renderHere({ ask = false, pick = false } = {}) {
-    const card = $("wxHere"), manual = myPlace();
-    let out = null, how = "gps";
-    if (!pick && !manual) { try { out = await fetchHereOutdoor({ ask }); } catch {} }
-    if (!pick && !out && manual) { how = "manual"; try { out = await fetchMyPlace(manual); } catch {} }
-    if (out?.obs || out?.forecast?.length) {
-      card.innerHTML = heroHTML(out, how);
-      $("herePick").onclick = () => renderHere({ pick: true });
+  // 一次只看一個地區：目前位置（預設）／搜尋的地點／某台裝置所在地
+  var wxTarget = { type: "gps" };
+  async function renderHere() {
+    const card = $("wxHere");
+    let out = null, how = wxTarget.type, note = "";
+    try {
+      if (wxTarget.type === "place") out = await fetchMyPlace(wxTarget);
+      else if (wxTarget.type === "device") out = await fetchOutdoor(wxTarget.id);
+      else {
+        out = await fetchHereOutdoor({ ask: true }).catch(() => null);
+        if (!out) {   // 拿不到定位：先顯示上次搜尋的地點，再不然用第一台裝置的位置
+          const last = myPlace(), dev = sortedIds().find((id) => !devices[id].info?.simulated);
+          if (last) { out = await fetchMyPlace(last); how = "place"; }
+          else if (dev) { out = await fetchOutdoor(dev); how = "device"; wxTarget = { type: "gps", id: dev }; }
+          note = "拿不到目前位置（請允許定位）";
+        }
+      }
+    } catch {}
+    if (!(out?.obs || out?.forecast?.length)) {
+      document.body.dataset.sky = "cloud";
+      card.innerHTML = `${searchBar(true)}<div class="glass lw-ask"><b>讀不到天氣資料</b><p class="lead">檢查網路，或用上面的搜尋換一個地點。</p></div>`;
+      bindSearch(true);
       return;
     }
-    const failed = ask && !pick;
-    document.body.dataset.sky = "cloud";
-    card.innerHTML = `<div class="glass lw-ask"><div class="wx-where">📍 <b>你所在地的天氣</b></div>
-      <p class="lead">${failed ? "這台裝置拿不到定位（電腦常常沒開定位服務），可以直接選地點。" : pick ? "選一個地點，之後打開就會顯示這裡的天氣。" : "用定位顯示你身邊的天氣，或直接選地點。"}</p>
-      ${pick || failed ? "" : `<button class="btn" id="hereGps" type="button">使用我的位置</button>`}
-      <form class="wx-pick" id="herePickForm">
-        <select id="hereCounty" aria-label="縣市">${COUNTIES.map((c) => `<option${c === (manual?.county || "新北市") ? " selected" : ""}>${c}</option>`).join("")}</select>
-        <input id="hereTown" aria-label="鄉鎮市區" placeholder="樹林區" value="${esc(manual?.town || "")}" required>
-        <button class="btn soft" type="submit">顯示</button>
-      </form>
-      ${pick && manual ? `<button class="btn soft" id="hereGps" type="button" style="margin-top:10px">改用我的定位</button>` : ""}</div>`;
-    const gps = $("hereGps");
-    if (gps) gps.onclick = () => { try { localStorage.removeItem("myPlace"); } catch {} gps.disabled = true; renderHere({ ask: true }); };
-    $("herePickForm").onsubmit = (e) => {
+    const label = how === "gps" ? "目前位置" : how === "device" ? (devices[wxTarget.id]?.info?.name || "裝置所在地") : "搜尋的地點";
+    card.innerHTML = heroHTML(out, label, note);
+    bindSearch(false);
+  }
+
+  // 小小的搜尋：右上角放大鏡 → 展開一列
+  function searchBar(open) {
+    const last = myPlace();
+    const devChips = sortedIds().filter((id) => !devices[id].info?.simulated)
+      .map((id) => `<button type="button" class="lw-chip" data-dev="${esc(id)}">${esc(devices[id].info?.emoji || "📟")} ${esc(devices[id].info?.name || id)}</button>`).join("");
+    return `<form class="glass lw-search${open ? "" : " hidden"}" id="wxSearch">
+      <div class="lw-search-row">
+        <select id="hereCounty" aria-label="縣市">${COUNTIES.map((c) => `<option${c === (last?.county || "新北市") ? " selected" : ""}>${c}</option>`).join("")}</select>
+        <input id="hereTown" aria-label="鄉鎮市區" placeholder="鄉鎮，如 樹林區" required>
+        <button class="lw-go" type="submit" aria-label="查看">➜</button>
+      </div>
+      <div class="lw-chips"><button type="button" class="lw-chip" data-gps>📍 目前位置</button>${devChips}</div>
+    </form>`;
+  }
+  function bindSearch() {
+    const form = $("wxSearch"); if (!form) return;
+    const btn = $("wxFind");
+    if (btn) btn.onclick = () => { form.classList.toggle("hidden"); if (!form.classList.contains("hidden")) $("hereTown").focus(); };
+    form.onsubmit = (e) => {
       e.preventDefault();
       let town = $("hereTown").value.trim();
       if (town && !/[區鄉鎮市]$/.test(town)) town += "區";
-      try { localStorage.setItem("myPlace", JSON.stringify({ county: $("hereCounty").value, town })); } catch {}
-      renderHere();
+      const p = { county: $("hereCounty").value, town };
+      try { localStorage.setItem("myPlace", JSON.stringify(p)); } catch {}
+      wxTarget = { type: "place", ...p }; renderHere();
     };
+    form.querySelectorAll("[data-dev]").forEach((b) => b.onclick = () => { wxTarget = { type: "device", id: b.dataset.dev }; renderHere(); });
+    form.querySelector("[data-gps]").onclick = () => { wxTarget = { type: "gps" }; renderHere(); };
   }
 
-  // 各裝置所在地（同一個地方的裝置合成一張）
-  const outdoors = {};   // id → 室外資料
-  async function renderDeviceWeather() {
-    const ids = sortedIds().filter((id) => !devices[id].info?.simulated);
-    await Promise.all(ids.map(async (id) => { try { outdoors[id] = await fetchOutdoor(id); } catch {} }));
-    const groups = new Map();
-    for (const id of ids) {
-      const out = outdoors[id]; if (!out?.place) continue;
-      const k = out.place.county + out.place.town;
-      if (!groups.has(k)) groups.set(k, { out, names: [] });
-      groups.get(k).names.push(devices[id].info?.name || id);
-    }
-    $("wxDevices").innerHTML = groups.size ? `<div class="wx-h">裝置所在地</div>` + [...groups.values()].map(({ out, names }) => deviceWxCard(out, names)).join("") : "";
-  }
+  async function renderDeviceWeather() {}   // 裝置所在地改成在搜尋裡切換，一次只看一個地區
 
   var weatherAt = 0;
   function loadWeather(force = false) {
     if (!force && Date.now() - weatherAt < 60000) return;
     weatherAt = Date.now();
     renderHere();
-    renderDeviceWeather();
   }
   setInterval(() => { if (!$("view-weather").classList.contains("hidden")) loadWeather(true); }, 10 * 60 * 1000);
 
