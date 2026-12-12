@@ -244,7 +244,6 @@ body.wx-mode .tabbar button { color: var(--lw-mut); }
 body.wx-mode .tabbar .on { color: var(--lw-ink); }
 .glass { background: var(--lw-glass); border: 1px solid var(--lw-line); border-radius: 22px;
   backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); color: var(--lw-ink); }
-.lw-hero { position: relative; height: 390px; }
 .lw-top { display: flex; align-items: center; gap: 8px; }
 .lw-find { margin-left: auto; flex: none; width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%; aspect-ratio: 1;
   display: grid; place-items: center; border: 1px solid var(--lw-line); background: var(--lw-glass); line-height: 1;
@@ -260,34 +259,12 @@ body.wx-mode[data-sky="night"] .lw-search { background: rgba(30,40,80,.9); }
 .lw-place { font-weight: 650; font-size: 15px; color: var(--lw-ink);
   background: var(--lw-glass); border: 1px solid var(--lw-line); padding: 8px 14px; border-radius: 999px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .lw-place span { font-weight: 500; color: var(--lw-mut); margin-left: 4px; }
-.lw-now { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
-.lw-icon { font-size: 44px; line-height: 1; order: 2; align-self: flex-start; margin-top: 4px; }   /* 溫度在左、太陽在右 */
-.lw-icon img { width: 64px; height: auto; display: block; animation: lw-float 4s ease-in-out infinite; }
 @keyframes lw-float { 50% { transform: translateY(-4px) rotate(4deg); } }
-.lw-temp { font-size: 72px; font-weight: 600; line-height: .9; letter-spacing: -1px; }
-.lw-sub { font-size: 13.5px; color: var(--lw-mut); margin-top: 6px; line-height: 1.45; }
-.lw-ring { position: absolute; right: 2px; top: 52px; width: 96px; text-align: center; }
-.lw-ring svg { width: 84px; height: 84px; display: block; margin: 0 auto; }
-.lw-score { position: absolute; top: 22px; left: 0; right: 0; line-height: 1; }
-.lw-score b { font-size: 26px; font-weight: 650; display: block; }
-.lw-score small { font-size: 11px; color: var(--lw-mut); }
-.lw-ring > span { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--lw-mut); background: var(--lw-glass); padding: 3px 10px; border-radius: 999px; }
-.lw-stage { position: absolute; left: 50%; bottom: 0; width: 180px; height: 230px; transform: translateX(-50%); }
-.lw-stage .scene-kid { right: 0; left: 0; bottom: 8px; width: 180px; height: 230px; }
-.lw-stage .o-cat { left: 15px; width: 150px; height: 228px; }
-.lw-stage .o-shadow { left: 40px; right: 40px; height: 12px; }
-.lw-hero::after { content: ""; position: absolute; left: -40px; right: -40px; bottom: -6px; height: 40px; z-index: -1;
-  background: radial-gradient(ellipse at 30% 100%, rgba(120,180,120,.45), transparent 60%), radial-gradient(ellipse at 75% 100%, rgba(110,170,120,.4), transparent 60%); }
-.lw-tip { margin: 6px 0 12px; padding: 10px 14px; font-size: 14px; border-radius: 999px; line-height: 1.45; }
-.lw-sum { padding: 16px 16px 14px; text-align: center; margin-bottom: 12px; }
 .lw-sum h3 { margin: 0; font-size: 19px; color: #D9762E; }
 body.wx-mode[data-sky="night"] .lw-sum h3 { color: #FFC37A; }
-.lw-sum p { margin: 4px 0 12px; font-size: 13px; color: var(--lw-mut); }
 .lw-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; border-top: 1px solid var(--lw-line); padding-top: 12px; font-size: 12px; color: var(--lw-mut); }
 .lw-stats i { display: block; font-style: normal; font-size: 15px; }
 .lw-stats b { display: block; font-size: 17px; color: var(--lw-ink); font-weight: 650; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lw-hours { padding: 4px 18px 12px; margin-bottom: 8px; }
-.lw-hours .fc { margin-top: 10px; }
 body.wx-mode .fc > div { background: rgba(255,255,255,.45); color: var(--lw-mut); }
 body.wx-mode[data-sky="night"] .fc > div { background: rgba(255,255,255,.08); }
 body.wx-mode .fc b { color: var(--lw-ink); }
@@ -345,3 +322,40 @@ body.wx-mode .hero h1 { color: var(--lw-ink); }
   padding: 9px 16px; border-radius: 999px; background: rgba(255,255,255,.85); color: #1D2B4F; font-size: 13px; white-space: nowrap;
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 6px 20px rgba(20,30,60,.15); }
 .tw-map .leaflet-control-attribution { font-size: 10px; }
+
+/* ===== 天氣主畫面：左邊溫度、右邊貓咪；穿搭標籤；預報卡在摘要卡上面；外出指數放進摘要卡 ===== */
+.lw-hero { position: relative; margin-bottom: 6px; }
+.lw-find { color: var(--lw-ink); }
+.lw-find svg { display: block; }
+.lw-main { display: grid; grid-template-columns: minmax(0, 1fr) 168px; align-items: end; gap: 4px; margin-top: 10px; }
+.lw-left { padding-bottom: 26px; }
+.lw-now { display: flex; align-items: flex-start; gap: 6px; }
+.lw-temp { font-size: 80px; font-weight: 600; line-height: .9; letter-spacing: -1px; }
+.lw-icon { font-size: 40px; line-height: 1; margin-top: 2px; }
+.lw-icon img { width: 52px; height: auto; display: block; animation: lw-float 4s ease-in-out infinite; }
+.lw-sub { font-size: 14px; color: var(--lw-mut); margin-top: 10px; line-height: 1.55; }
+.lw-stage { position: relative; height: 240px; }
+.lw-stage .scene-kid { left: 0; right: 0; bottom: 4px; width: 168px; height: 236px; }
+.lw-stage .o-cat { left: 9px; width: 150px; height: 228px; }
+.lw-stage .o-shadow { left: 34px; right: 34px; height: 12px; }
+.lw-tip { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; font-size: 14px; line-height: 1.45; border-radius: 18px; }
+.lw-badge { flex: none; padding: 3px 9px; border-radius: 9px; font-size: 12px; font-weight: 700;
+  background: color-mix(in srgb, #3FB37F 18%, transparent); color: #2E9B69; }
+body.wx-mode[data-sky="night"] .lw-badge { color: #7FE0B0; }
+.lw-hours { padding: 12px 18px 12px; margin-bottom: 12px; }
+.lw-hours .fc { margin: 8px -18px 0; padding: 0 18px 4px; scroll-padding-left: 18px; }
+.lw-stats > div { text-align: center; }
+.lw-card-title { font-size: 13px; font-weight: 650; color: var(--lw-mut); }
+.lw-sum { padding: 16px 16px 14px; margin-bottom: 12px; }
+.lw-sum-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.lw-sum p { margin: 4px 0 0; font-size: 13px; color: var(--lw-mut); }
+.lw-ring { position: relative; width: 70px; height: 70px; flex: none; display: grid; place-items: center; }
+.lw-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lw-score { position: relative; text-align: center; line-height: 1; }
+.lw-score b { display: block; font-size: 22px; font-weight: 650; }
+.lw-score small { display: block; font-size: 9.5px; color: var(--lw-mut); margin-top: 2px; }
+@media (max-width: 360px) { .lw-main { grid-template-columns: minmax(0, 1fr) 140px; } .lw-temp { font-size: 66px; } }
+:root[data-theme="dark"] body.wx-mode .lw-sum h3 { color: #FFC37A; }
+:root[data-theme="dark"] body.wx-mode .lw-badge { color: #7FE0B0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .lw-sum h3 { color: #FFC37A; }
+  :root:not([data-theme="light"]) body.wx-mode .lw-badge { color: #7FE0B0; } }

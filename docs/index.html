@@ -796,10 +796,10 @@
 
   // ---- 大畫面（參考「今天穿什麼」類 App 的版面）----
   function ringSVG(score) {
-    const r = 30, c = 2 * Math.PI * r, col = score >= 75 ? "#3FB37F" : score >= 50 ? "#F2A33A" : "#E5604D";
-    return `<svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="${r}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="6"/>
-      <circle cx="36" cy="36" r="${r}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round"
-        stroke-dasharray="${(c * score / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 36 36)"/></svg>`;
+    const r = 27, c = 2 * Math.PI * r, col = score >= 75 ? "#3FB37F" : score >= 50 ? "#F2A33A" : "#E5604D";
+    return `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke="var(--lw-line)" stroke-width="5.5"/>
+      <circle cx="32" cy="32" r="${r}" fill="none" stroke="${col}" stroke-width="5.5" stroke-linecap="round"
+        stroke-dasharray="${(c * score / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>`;
   }
   // 白天出太陽用太陽圖、晚上用月亮圖（Gemini 繪製），其他天氣用表情符號
   function skyIcon(sky, sc) {
@@ -814,24 +814,32 @@
     document.body.dataset.sky = sc?.mood || "cloud";
     const sub = sc ? (sc.raining ? "外面正在下雨，出門撐傘" : sc.rainSoon ? "現在沒雨，但等一下可能會下" : idx?.score >= 75 ? "天氣不錯，適合出去走走" : "注意溫度變化")
       : "";
+    const ICON_MAP = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Z"/><path d="M9 4v13.5M15 6.5V20"/></svg>`;
+    const ICON_FIND = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>`;
     return `
     <div class="lw-hero">
       <div class="lw-top"><div class="lw-place">${esc(greeting())} <span>➤ ${esc(out.place.town || "")}</span></div>
-        <button class="lw-find" id="wxMap" type="button" aria-label="全台氣溫、雨量分布">🗺️</button>
-        <button class="lw-find" id="wxFind" type="button" aria-label="搜尋其他地區">🔍</button></div>
+        <button class="lw-find" id="wxMap" type="button" aria-label="全台氣溫、雨量分布">${ICON_MAP}</button>
+        <button class="lw-find" id="wxFind" type="button" aria-label="搜尋其他地區">${ICON_FIND}</button></div>
       ${searchBar(false)}
-      <div class="lw-now">
-        <div class="lw-icon">${skyIcon(sky, sc)}</div>
-        <div><div class="lw-temp num">${o ? fmtNum(o.temp, 0) : fmtNum(fc[0]?.temp, 0)}°</div>
-          <div class="lw-sub">${esc(sky)}${o?.humi != null ? `・濕度 ${o.humi}%` : ""}<br>☂ ${idx?.pop ?? 0}%</div></div>
+      <div class="lw-main">
+        <div class="lw-left">
+          <div class="lw-now">
+            <div class="lw-temp num">${o ? fmtNum(o.temp, 0) : fmtNum(fc[0]?.temp, 0)}°</div>
+            <div class="lw-icon">${skyIcon(sky, sc)}</div>
+          </div>
+          <div class="lw-sub">${esc(sky)}${o?.humi != null ? `・濕度 ${o.humi}%` : ""}<br>☂ 降雨 ${idx?.pop ?? 0}%</div>
+        </div>
+        ${sc ? `<div class="lw-stage">${sc.kid}</div>` : ""}
       </div>
-      ${idx ? `<div class="lw-ring">${ringSVG(idx.score)}<div class="lw-score"><b class="num">${idx.score}</b><small>/100</small></div><span>外出指數</span></div>` : ""}
-      ${sc ? `<div class="lw-stage">${sc.kid}</div>` : ""}
     </div>
-    ${sc ? `<p class="glass lw-tip">👕 ${esc(sc.text)}</p>` : ""}
+    ${sc ? `<div class="glass lw-tip"><span class="lw-badge">穿搭建議</span><span>${esc(sc.text)}</span></div>` : ""}
+    ${fc.length ? `<div class="glass lw-hours"><div class="lw-card-title">未來 24 小時</div>${fcStrip(fc)}</div>` : ""}
     <div class="glass lw-sum">
-      <h3>${esc(idx?.label || "今天的天氣")}</h3>
-      <p>${esc(sub)}</p>
+      <div class="lw-sum-head">
+        <div><h3>${esc(idx?.label || "今天的天氣")}</h3><p>${esc(sub)}</p></div>
+        ${idx ? `<div class="lw-ring" title="外出指數">${ringSVG(idx.score)}<div class="lw-score"><b class="num">${idx.score}</b><small>外出指數</small></div></div>` : ""}
+      </div>
       <div class="lw-stats">
         <div><i>☂</i><b class="num">${idx?.pop ?? "--"}%</b>降雨機率</div>
         <div><i>💧</i><b class="num">${o?.humi ?? "--"}%</b>濕度</div>
@@ -839,7 +847,6 @@
         <div><i>📍</i><b>${esc(out.place.town || "--")}</b>${esc(label)}</div>
       </div>
     </div>
-    ${fc.length ? `<div class="glass lw-hours">${fcStrip(fc)}</div>` : ""}
     ${o ? `<p class="lw-src">${note ? esc(note) + "・" : ""}中央氣象署 ${esc(o.station)} 測站，${o.time ? timeAgo(Date.now() - Date.parse(o.time)) : ""}觀測</p>` : ""}`;
   }
   function deviceWxCard(out, names) {
