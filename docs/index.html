@@ -115,47 +115,6 @@
     .nearby button.added { opacity: .45; cursor: default; }
     .sheet h3 { font-size: 15px; margin: 18px 0 6px; }
     .sheet .actions { display: grid; gap: 10px; margin-top: 6px; }
-    /* ---------- 天氣主視覺左右位置調整（避免電腦版貓咪太靠邊） ---------- */
-    .lw-main {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 24px;
-      max-width: 760px;
-      margin: 0 auto;
-      padding: 8px 24px;
-    }
-    .lw-left {
-      flex: 0 1 auto;
-    }
-    .lw-stage {
-      flex: 0 0 auto;
-      margin-right: clamp(16px, 6vw, 72px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .lw-stage img,
-    .lw-stage svg {
-      max-height: 220px;
-      width: auto;
-      display: block;
-    }
-
-    @media (max-width: 679px) {
-      .lw-main {
-        gap: 12px;
-        max-width: 100%;
-        padding: 4px 8px;
-      }
-      .lw-stage {
-        margin-right: 0;
-      }
-      .lw-stage img,
-      .lw-stage svg {
-        max-height: 150px;
-      }
-    }
   </style>
 </head>
 <body class="wx-mode" data-sky="day">
