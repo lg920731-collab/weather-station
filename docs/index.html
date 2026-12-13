@@ -117,7 +117,7 @@
     .sheet .actions { display: grid; gap: 10px; margin-top: 6px; }
   </style>
 </head>
-<body class="wx-mode" data-sky="cloud">
+<body class="wx-mode" data-sky="day">
 <main class="wrap">
 
   <!-- ==================== 環境（室內裝置）==================== -->
@@ -290,6 +290,13 @@
   const AI_URL  = "https://weather-ai.lg920731.workers.dev";
   const LEGACY_ID = "station-01";
   const $ = (id) => document.getElementById(id);
+
+  function isDarkModeActive() {
+    const th = document.documentElement.dataset.theme;
+    if (th === "dark") return true;
+    if (th === "light") return false;
+    return matchMedia("(prefers-color-scheme: dark)").matches;
+  }
 
   // ===== 分頁 =====
   function showView(name) {
@@ -811,7 +818,8 @@
   function heroHTML(out, label, note = "") {
     const o = out.obs, fc = out.forecast || [], sc = outfitScene(out), idx = outingIndex(out);
     const sky = o?.weather || fc[0]?.wx || "";
-    document.body.dataset.sky = sc?.mood || "cloud";
+    // 天氣頁不因早晚或天氣情境切換背景深淺，維持中性設定
+    document.body.dataset.sky = "day";
     const sub = sc ? (sc.raining ? "外面正在下雨，出門撐傘" : sc.rainSoon ? "現在沒雨，但等一下可能會下" : idx?.score >= 75 ? "天氣不錯，適合出去走走" : "注意溫度變化")
       : "";
     const ICON_MAP = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4Z"/><path d="M9 4v13.5M15 6.5V20"/></svg>`;
@@ -856,7 +864,7 @@
       <div class="lw-dev-top">
         ${sc ? `<img src="${sc.cat}" alt="" width="46" height="70">` : ""}
         <div class="lw-dev-main">
-          <div class="lw-dev-where">📍 <b>${esc(out.place.town || "")}</b>　${names.map(esc).join("、")}</div>
+          <div class="lw-dev-where">📍 <b>${esc(out.place.town || "")}</b> ${names.map(esc).join("、")}</div>
           <div class="lw-dev-now"><span class="num">${o ? fmtNum(o.temp, 1) : "--"}°</span> ${wxIcon(sky)} ${esc(sky)}${o?.humi != null ? `・濕度 ${o.humi}%` : ""}</div>
           ${sc ? `<div class="lw-dev-tip">${esc(sc.text)}</div>` : ""}
         </div>
@@ -894,7 +902,7 @@
       }
     } catch {}
     if (!(out?.obs || out?.forecast?.length)) {
-      document.body.dataset.sky = "cloud";
+      document.body.dataset.sky = "day";
       card.innerHTML = `${searchBar(true)}<div class="glass lw-ask"><b>讀不到天氣資料</b><p class="lead">檢查網路，或用上面的搜尋換一個地點。</p></div>`;
       bindSearch(true);
       return;
@@ -944,7 +952,7 @@
       stops: [[0.5, "#8EC5FF"], [2, "#3E8EF0"], [5, "#7A5CFF"], [10, "#C24FD6"], [20, "#F2CF3C"], [40, "#FFF7A8"]],
       labels: [40, 20, 10, 5, 2, 0.5] },
   };
-  let twMap = null, twOverlay = null, twLayer = "temp";
+  let twMap = null, twOverlay = null, twBaseLayer = null, twLabelLayer = null, twLayer = "temp";
   const twData = {};
   function loadLeaflet() {
     if (window.L) return Promise.resolve();
@@ -1010,6 +1018,23 @@
     const grad = `linear-gradient(${cfg.stops.slice().reverse().map(([, c]) => c).join(",")})`;
     $("twLegend").innerHTML = `<b>${cfg.title}</b><div class="tw-scale"><i class="tw-bar" style="background:${grad}"></i>${cfg.labels.map((l) => `<span>${l}</span>`).join("")}</div>`;
   }
+  function applyTwBasemapTheme() {
+    if (!twMap || !window.L) return;
+    const dark = isDarkModeActive();
+    const base = dark ? "World_Dark_Gray_Base" : "World_Light_Gray_Base";
+    const ref = dark ? "World_Dark_Gray_Reference" : "World_Light_Gray_Reference";
+    if (twBaseLayer) twBaseLayer.remove();
+    if (twLabelLayer) twLabelLayer.remove();
+    twBaseLayer = L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${base}/MapServer/tile/{z}/{y}/{x}`,
+      { attribution: "底圖 © Esri・資料：中央氣象署", maxNativeZoom: 16 }).addTo(twMap);
+    if (!twMap.getPane("labels")) {
+      twMap.createPane("labels");
+      twMap.getPane("labels").style.zIndex = 450;
+      twMap.getPane("labels").style.pointerEvents = "none";
+    }
+    twLabelLayer = L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${ref}/MapServer/tile/{z}/{y}/{x}`,
+      { pane: "labels", maxNativeZoom: 16 }).addTo(twMap);
+  }
   async function twShow(layer) {
     twLayer = layer;
     document.querySelectorAll("#twMap [data-layer]").forEach((b) => { const on = b.dataset.layer === layer; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
@@ -1038,24 +1063,17 @@
     if (!twMap) {
       twMap = L.map("twMapCanvas", { zoomControl: false, minZoom: 6, maxZoom: 12, maxBounds: [[19.5, 116.5], [27.5, 125]], zoomSnap: 0.25 });
       twMap.fitBounds([[21.85, 119.9], [25.35, 122.05]], { padding: [20, 20] });   // 一打開就剛好看到整個台灣
-      const th = document.documentElement.dataset.theme;
-      const dark = th === "dark" || (th !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-      // Esri 灰階底圖（不用金鑰）：淺色／深色各一種，讓色塊看得清楚
-      const base = dark ? "World_Dark_Gray_Base" : "World_Light_Gray_Base";
-      L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${base}/MapServer/tile/{z}/{y}/{x}`,
-        { attribution: "底圖 © Esri・資料：中央氣象署", maxNativeZoom: 16 }).addTo(twMap);
-      twMap.createPane("labels");   // 地名放在色塊上面，才不會被蓋住
-      twMap.getPane("labels").style.zIndex = 450;
-      twMap.getPane("labels").style.pointerEvents = "none";
-      L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${dark ? "World_Dark_Gray_Reference" : "World_Light_Gray_Reference"}/MapServer/tile/{z}/{y}/{x}`,
-        { pane: "labels", maxNativeZoom: 16 }).addTo(twMap);
+      applyTwBasemapTheme();
       twMap.on("click", (e) => {   // 點地圖：顯示最近的測站
         const d = twData[twLayer]; if (!d) return;
         let best = null, bd = 1e9;
         for (const p of d.points) { const dd = (p[0] - e.latlng.lat) ** 2 + (p[1] - e.latlng.lng) ** 2; if (dd < bd) { bd = dd; best = p; } }
         if (best) L.popup().setLatLng([best[0], best[1]]).setContent(`<b>${esc(best[3] || "")}</b><br>${best[2]}${twLayer === "rain" ? " mm" : " °C"}`).openOn(twMap);
       });
-    } else twMap.invalidateSize();
+    } else {
+      applyTwBasemapTheme();
+      twMap.invalidateSize();
+    }
     twShow(twLayer);
   }
   function closeMap() { $("twMap").classList.add("hidden"); document.body.style.overflow = ""; }
@@ -1159,8 +1177,11 @@
     const b = e.target.closest("button[data-v]");
     if (!b) return;
     Theme.set(b.dataset.v);
+    document.body.dataset.sky = "day";
     renderThemeSeg();
     renderAll();
+    if (!$("view-weather").classList.contains("hidden")) loadWeather(true);
+    if (!$("twMap").classList.contains("hidden")) applyTwBasemapTheme();
   });
   renderThemeSeg();
 
