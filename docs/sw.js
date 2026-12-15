@@ -2,7 +2,7 @@
 //  Service Worker：讓網站可以「加入主畫面」當 App 用，沒網路時也能打開
 //  改了網頁或圖示後，把 CACHE 的版本號 +1，並把 index.html／device.html 裡 ?v= 也改成同一個數字
 // =====================================================================
-const CACHE = "weather-app-v35";
+const CACHE = "weather-app-v36";
 
 // App 外殼：打開 App 一定需要的檔案
 const SHELL = [
@@ -10,16 +10,16 @@ const SHELL = [
   "./index.html",
   "./device.html",
   "./manifest.json",
-  "./icon-192.png?v=2",
-  "./icon-512.png?v=2",
-  "./apple-touch-icon.png?v=2",
-  "./app.css?v=35",
-  "./app.js?v=35",
-  "./home.js?v=35",
-  "./weather.js?v=35",
-  "./map.js?v=35",
-  "./boot.js?v=35",
-  "./ios.css?v=35",
+  "./icon-192.png?v=3",
+  "./icon-512.png?v=3",
+  "./apple-touch-icon.png?v=3",
+  "./app.css?v=36",
+  "./app.js?v=36",
+  "./home.js?v=36",
+  "./weather.js?v=36",
+  "./map.js?v=36",
+  "./boot.js?v=36",
+  "./ios.css?v=36",
 ];
 // 圖表函式庫在外部網站：盡量存，存不到也不影響安裝
 const EXTRA = ["https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"];
@@ -88,8 +88,8 @@ self.addEventListener("push", (event) => {
   try { msg = event.data ? event.data.json() : {}; } catch { msg = { body: event.data && event.data.text() }; }
   event.waitUntil(self.registration.showNotification(msg.title || "環境監測站", {
     body: msg.body || "",
-    icon: "icon-192.png?v=2",
-    badge: "icon-192.png?v=2",
+    icon: "icon-192.png?v=3",
+    badge: "icon-192.png?v=3",
     tag: msg.tag || undefined,          // 同一台裝置的新通知會取代舊的，不會一直疊
     renotify: !!msg.tag,
     data: { url: msg.url || "./" },
