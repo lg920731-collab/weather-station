@@ -3,7 +3,7 @@
 //  - 深淺色主題、舒適度圖、白話的環境判斷、提示訊息、底部面板
 // =====================================================================
 
-// 主題：auto（跟系統）/ light / dark，存在這台手機
+// 主題：auto（看時間）/ light / dark / sky（天藍），存在這台手機
 const Theme = {
   get() { try { return localStorage.getItem("theme") || "auto"; } catch { return "auto"; } },
   set(v) {
@@ -17,6 +17,9 @@ const Theme = {
     const dark = v === "dark" || (v === "auto" && Theme.isNight());
     const now = dark ? "dark" : "light";
     if (document.documentElement.dataset.theme !== now) document.documentElement.setAttribute("data-theme", now);
+    // 「天藍」是淺色的一種：整個 App 換成淡天藍底（樣式在 ios.css）
+    if (v === "sky") document.documentElement.setAttribute("data-skin", "sky");
+    else document.documentElement.removeAttribute("data-skin");
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0d1823" : "#eef2f6");
   },
 };

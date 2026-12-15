@@ -192,3 +192,27 @@ html[data-theme="dark"] { background: #05070F; }
 @keyframes walk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 html body.wx-mode .o-cat { animation: walk-bob 1.1s ease-in-out infinite; filter: none; }
 html body.wx-mode .o-shadow { opacity: .6; }
+
+/* ===== 「天藍」外觀：淡天藍底 #A0C8F0＋白色卡片（設定 → 外觀 → 主題 → 天藍）===== */
+/* 直接放在藍底上的灰字、藍字對比不夠，改成深藍 */
+:root[data-skin="sky"] body.wx-mode {
+  --bg: #A0C8F0; --lw-a: #A0C8F0; --lw-b: #A0C8F0; --lw-c: #A0C8F0;
+  --muted: #4A5F7C; --lw-mut: #4A5F7C; --on-bg: #0B2547; --on-bg-mut: #2C4A72;   /* 直接放在藍底上的字改成深藍 */
+  --damp: #0A5FC2;                                     /* 卡片裡的連結、按鈕藍也加深一點 */
+  --line: rgba(30,60,110,.16); --lw-line: rgba(30,60,110,.14);
+  --sunken: rgba(40,90,160,.10); --chev: rgba(30,60,110,.35);
+  --ios-bar: #EEF5FD; --lw-bar: #EEF5FD; --ios-bar-line: rgba(30,60,110,.18);
+}
+html[data-skin="sky"] { background: #A0C8F0; }
+html[data-skin="sky"] body.wx-mode .hello .date, html[data-skin="sky"] body.wx-mode .summary, html[data-skin="sky"] body.wx-mode .group-title, html[data-skin="sky"] body.wx-mode .about,
+html[data-skin="sky"] body.wx-mode .lw-sub, html[data-skin="sky"] body.wx-mode .lw-src, html[data-skin="sky"] body.wx-mode .sheet .lead, html[data-skin="sky"] body.wx-mode .sheet h3,
+html[data-skin="sky"] body.wx-mode .field span, html[data-skin="sky"] body.wx-mode .hero .sub, html[data-skin="sky"] body.wx-mode .hero .tip, html[data-skin="sky"] body.wx-mode .comfort-note,
+html[data-skin="sky"] body.wx-mode footer, html[data-skin="sky"] body.wx-mode .wx-h small { color: var(--on-bg-mut); }
+html[data-skin="sky"] body.wx-mode .summary b, html[data-skin="sky"] body.wx-mode .lw-place, html[data-skin="sky"] body.wx-mode .lw-place span,
+html[data-skin="sky"] body.wx-mode .rescan, html[data-skin="sky"] body.wx-mode .bar .back, html[data-skin="sky"] body.wx-mode .hero h1, html[data-skin="sky"] body.wx-mode .hello h1,
+html[data-skin="sky"] body.wx-mode .settings h1, html[data-skin="sky"] body.wx-mode .ios-title, html[data-skin="sky"] body.wx-mode .wx-h { color: var(--on-bg); }
+html[data-skin="sky"] body.wx-mode .rescan { font-weight: 600; }
+html[data-skin="sky"] body.wx-mode .rescan:disabled { color: var(--on-bg-mut); opacity: .7; }
+html[data-skin="sky"] body.wx-mode .sheet::before { background: rgba(11,37,71,.3); }
+:root[data-skin="sky"] body.wx-mode .tabbar button:not(.on) { color: #6B82A3; }
+:root[data-skin="sky"] body.wx-mode .seg { background: rgba(40,90,160,.12); }
