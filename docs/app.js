@@ -10,15 +10,19 @@ const Theme = {
     try { localStorage.setItem("theme", v); } catch {}
     Theme.apply();
   },
+  // 「自動」＝看時間：晚上 6 點到早上 6 點用深色，其他時間淺色（不看手機系統設定）
+  isNight() { const h = new Date().getHours(); return h >= 18 || h < 6; },
   apply() {
     const v = Theme.get();
-    if (v === "auto") document.documentElement.removeAttribute("data-theme");
-    else document.documentElement.setAttribute("data-theme", v);
-    const dark = v === "dark" || (v === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    const dark = v === "dark" || (v === "auto" && Theme.isNight());
+    const now = dark ? "dark" : "light";
+    if (document.documentElement.dataset.theme !== now) document.documentElement.setAttribute("data-theme", now);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0d1823" : "#eef2f6");
   },
 };
 Theme.apply();
+setInterval(() => Theme.get() === "auto" && Theme.apply(), 60 * 1000);   // 開著 App 跨過 6 點也會自己換
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && Theme.apply());
 
 // 警戒範圍：要和 ESP8266 main.cpp、Worker 一致
 const LIMITS = { temp: { min: 20, max: 30 }, humi: { min: 40, max: 60 } };

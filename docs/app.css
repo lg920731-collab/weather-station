@@ -223,10 +223,7 @@ html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 body.wx-mode { --lw-ink: #1D2B4F; --lw-mut: #4F5D7E; --lw-glass: rgba(255,255,255,.55); --lw-line: rgba(255,255,255,.7);
   background: linear-gradient(180deg, var(--lw-a) 0%, var(--lw-b) 55%, var(--lw-c) 100%); min-height: 100vh; color: var(--lw-ink); }
 #view-weather { overflow-x: clip; }
-body.wx-mode, body.wx-mode[data-sky="cloud"] { --lw-a: #C9D8EC; --lw-b: #E4EBF3; --lw-c: #DCE9D3; }
-body.wx-mode[data-sky="sun"]   { --lw-a: #A9D4FA; --lw-b: #E3F1FB; --lw-c: #F6EED2; }
-body.wx-mode[data-sky="rain"]  { --lw-a: #9EAAC2; --lw-b: #C9D1DF; --lw-c: #C7D8CB; }
-body.wx-mode[data-sky="night"] { --lw-a: #1E2A55; --lw-b: #33427A; --lw-c: #2C4A55; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.45); --lw-line: rgba(255,255,255,.18); --ink: #F1F4FF; --muted: #C3CBEA; --line: rgba(255,255,255,.18); }
+body.wx-mode { --lw-a: #C9D8EC; --lw-b: #E4EBF3; --lw-c: #DCE9D3; }
 :root[data-theme="dark"] body.wx-mode { --lw-a: #1A2347; --lw-b: #2B3768; --lw-c: #253F49; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.5); --lw-line: rgba(255,255,255,.16); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode { --lw-a: #1A2347; --lw-b: #2B3768; --lw-c: #253F49; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.5); --lw-line: rgba(255,255,255,.16); } }
 /* 環境、設定頁也用同一套毛玻璃 */
@@ -249,7 +246,6 @@ body.wx-mode .tabbar .on { color: var(--lw-ink); }
   display: grid; place-items: center; border: 1px solid var(--lw-line); background: var(--lw-glass); line-height: 1;
   font-size: 17px; cursor: pointer; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); -webkit-appearance: none; appearance: none; }
 .lw-search { position: absolute; z-index: 5; left: 0; right: 0; top: 46px; padding: 10px; border-radius: 18px; box-shadow: 0 10px 30px rgba(30,40,80,.18); background: rgba(255,255,255,.85); }
-body.wx-mode[data-sky="night"] .lw-search { background: rgba(30,40,80,.9); }
 #wxHere > .lw-search { position: static; margin: 8px 0 12px; }
 .lw-search-row { display: grid; grid-template-columns: 100px 1fr 38px; align-items: center; gap: 6px; }
 .lw-search select, .lw-search input { min-width: 0; font: inherit; font-size: 16px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--lw-line); background: rgba(255,255,255,.7); color: #1D2B4F; }
@@ -261,12 +257,10 @@ body.wx-mode[data-sky="night"] .lw-search { background: rgba(30,40,80,.9); }
 .lw-place span { font-weight: 500; color: var(--lw-mut); margin-left: 4px; }
 @keyframes lw-float { 50% { transform: translateY(-4px) rotate(4deg); } }
 .lw-sum h3 { margin: 0; font-size: 19px; color: #D9762E; }
-body.wx-mode[data-sky="night"] .lw-sum h3 { color: #FFC37A; }
 .lw-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; border-top: 1px solid var(--lw-line); padding-top: 12px; font-size: 12px; color: var(--lw-mut); }
 .lw-stats i { display: block; font-style: normal; font-size: 15px; }
 .lw-stats b { display: block; font-size: 17px; color: var(--lw-ink); font-weight: 650; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.wx-mode .fc > div { background: rgba(255,255,255,.45); color: var(--lw-mut); }
-body.wx-mode[data-sky="night"] .fc > div { background: rgba(255,255,255,.08); }
 body.wx-mode .fc b { color: var(--lw-ink); }
 .lw-src { font-size: 12px; color: var(--lw-mut); text-align: center; margin: 4px 0 0; }
 .lw-ask { padding: 18px; margin-top: 8px; }
@@ -287,17 +281,17 @@ body.wx-mode .seg button.on { background: rgba(255,255,255,.75); }
 body.wx-mode .hero h1 { color: var(--lw-ink); }
 
 /* ===== 深色（深色模式或晚上的天空）：不用灰色，改用深藍半透明 ===== */
-:root[data-theme="dark"] body.wx-mode, body.wx-mode[data-sky="night"] {
+:root[data-theme="dark"] body.wx-mode{
   --sunken: rgba(255,255,255,.07); --line: rgba(255,255,255,.12); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode {
   --sunken: rgba(255,255,255,.07); --line: rgba(255,255,255,.12); } }
-:root[data-theme="dark"] body.wx-mode .fc > div, body.wx-mode[data-sky="night"] .fc > div { background: rgba(255,255,255,.07); }
+:root[data-theme="dark"] body.wx-mode .fc > div{ background: rgba(255,255,255,.07); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .fc > div { background: rgba(255,255,255,.07); } }
-:root[data-theme="dark"] body.wx-mode .lw-search, body.wx-mode[data-sky="night"] .lw-search { background: rgba(26,34,70,.94); }
+:root[data-theme="dark"] body.wx-mode .lw-search{ background: rgba(26,34,70,.94); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .lw-search { background: rgba(26,34,70,.94); } }
-:root[data-theme="dark"] body.wx-mode .lw-search :is(select, input, .lw-chip), body.wx-mode[data-sky="night"] .lw-search :is(select, input, .lw-chip) { background: rgba(255,255,255,.08); color: #F1F4FF; }
+:root[data-theme="dark"] body.wx-mode .lw-search :is(select, input, .lw-chip) { background: rgba(255,255,255,.08); color: #F1F4FF; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .lw-search :is(select, input, .lw-chip) { background: rgba(255,255,255,.08); color: #F1F4FF; } }
-:root[data-theme="dark"] body.wx-mode .seg button.on, body.wx-mode[data-sky="night"] .seg button.on { background: rgba(255,255,255,.16); }
+:root[data-theme="dark"] body.wx-mode .seg button.on{ background: rgba(255,255,255,.16); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .seg button.on { background: rgba(255,255,255,.16); } }
 
 /* ===== 全台分布地圖（氣溫／雨量）===== */
@@ -341,7 +335,6 @@ body.wx-mode .hero h1 { color: var(--lw-ink); }
 .lw-tip { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; font-size: 14px; line-height: 1.45; border-radius: 18px; }
 .lw-badge { flex: none; padding: 3px 9px; border-radius: 9px; font-size: 12px; font-weight: 700;
   background: color-mix(in srgb, #3FB37F 18%, transparent); color: #2E9B69; }
-body.wx-mode[data-sky="night"] .lw-badge { color: #7FE0B0; }
 .lw-hours { padding: 12px 18px 12px; margin-bottom: 12px; }
 .lw-hours .fc { margin: 8px -18px 0; padding: 0 18px 4px; scroll-padding-left: 18px; }
 .lw-stats > div { text-align: center; }
@@ -359,3 +352,7 @@ body.wx-mode[data-sky="night"] .lw-badge { color: #7FE0B0; }
 :root[data-theme="dark"] body.wx-mode .lw-badge { color: #7FE0B0; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode .lw-sum h3 { color: #FFC37A; }
   :root:not([data-theme="light"]) body.wx-mode .lw-badge { color: #7FE0B0; } }
+/* 電腦等寬螢幕：溫度和貓咪往中間靠，不要一個在最左、一個在最右 */
+@media (min-width: 600px) {
+  .lw-main { grid-template-columns: auto 168px; justify-content: center; column-gap: clamp(48px, 9vw, 140px); }
+}
