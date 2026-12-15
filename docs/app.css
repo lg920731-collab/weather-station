@@ -296,26 +296,68 @@ body.wx-mode .hero h1 { color: var(--lw-ink); }
 
 /* ===== 全台分布地圖（氣溫／雨量）===== */
 .lw-find + .lw-find { margin-left: 8px; }
-.tw-map { position: fixed; inset: 0; z-index: 60; background: #DCE6F0; }
+.tw-map { --tw-glass: rgba(255,255,255,.84); --tw-ink: #1D2B4F; --tw-mut: #5A6785; --tw-line: rgba(20,30,60,.10); --tw-shadow: 0 8px 24px rgba(20,30,60,.16);
+  position: fixed; inset: 0; z-index: 60; background: #CFDDE8; color: var(--tw-ink); }
+.tw-map.dark { --tw-glass: rgba(24,32,58,.78); --tw-ink: #EEF2FF; --tw-mut: #AAB5D6; --tw-line: rgba(255,255,255,.12); --tw-shadow: 0 8px 24px rgba(0,0,0,.35); background: #1B2540; }
 .tw-map-canvas { position: absolute; inset: 0; }
-.tw-legend { position: absolute; z-index: 500; left: 14px; top: calc(env(safe-area-inset-top) + 14px); min-width: 92px;
-  padding: 10px 12px; border-radius: 18px; background: rgba(255,255,255,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  color: #1D2B4F; font-size: 13px; box-shadow: 0 6px 20px rgba(20,30,60,.15); }
-.tw-legend b { display: block; font-size: 15px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid rgba(0,0,0,.08); }
+.tw-map .leaflet-container { background: transparent; font: inherit; }
+.tw-hill { mix-blend-mode: multiply; }
+.tw-darkbase { filter: brightness(.5) contrast(1.15) saturate(.9); }
+.tw-glass { background: var(--tw-glass); border: 1px solid var(--tw-line); box-shadow: var(--tw-shadow);
+  backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); }
+.tw-left { position: absolute; z-index: 500; left: 14px; top: calc(env(safe-area-inset-top) + 14px); display: grid; gap: 10px; justify-items: start; }
+.tw-title, .tw-legend, .tw-group, .tw-round, .tw-layers, .tw-foot {
+  background: var(--tw-glass); border: 1px solid var(--tw-line); box-shadow: var(--tw-shadow);
+  backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); }
+.tw-title { display: flex; align-items: center; gap: 7px; padding: 8px 14px 8px 11px; border-radius: 999px; font-size: 14px; font-weight: 650; white-space: nowrap; }
+.tw-title svg { flex: none; }
+.tw-legend { min-width: 86px; padding: 10px 12px; border-radius: 18px; font-size: 13px; }
+.tw-legend b { display: block; font-size: 14px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--tw-line); }
 .tw-scale { display: grid; grid-template-columns: 6px 1fr; gap: 0 10px; }
 .tw-bar { border-radius: 3px; grid-row: 1 / span 6; }
-.tw-scale span { line-height: 1.75; font-variant-numeric: tabular-nums; }
-.tw-btns { position: absolute; z-index: 500; right: 14px; top: calc(env(safe-area-inset-top) + 14px); display: grid; gap: 10px; justify-items: end; }
-.tw-btn { width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); font-size: 19px; line-height: 1;
-  display: grid; place-items: center; cursor: pointer; background: rgba(255,255,255,.82); color: #1D2B4F;
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 6px 20px rgba(20,30,60,.15); }
-.tw-layers { display: grid; gap: 4px; padding: 4px; border-radius: 28px; background: rgba(255,255,255,.6); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 6px 20px rgba(20,30,60,.15); }
-.tw-layers .tw-btn { box-shadow: none; background: transparent; border-color: transparent; }
-.tw-layers .tw-btn.on { background: #1D2B4F; }
+.tw-scale span { line-height: 1.75; font-variant-numeric: tabular-nums; color: var(--tw-mut); }
+.tw-right { position: absolute; z-index: 500; right: 14px; top: calc(env(safe-area-inset-top) + 14px); display: grid; gap: 12px; justify-items: end; }
+.tw-top-row { display: flex; align-items: center; gap: 10px; }
+.tw-group { display: flex; align-items: center; height: 46px; padding: 0 4px; border-radius: 999px; }
+.tw-gbtn { width: 42px; height: 38px; padding: 0; border: 0; background: none; color: var(--tw-ink); display: grid; place-items: center; cursor: pointer; border-radius: 999px; }
+.tw-gbtn + .tw-gbtn { border-left: 1px solid var(--tw-line); border-radius: 0 999px 999px 0; }
+.tw-gbtn:active, .tw-round:active, .tw-lbtn:active { transform: scale(.94); }
+.tw-gbtn.busy svg { animation: tw-pulse .9s ease-in-out infinite; }
+@keyframes tw-pulse { 50% { opacity: .35; } }
+.tw-round { width: 46px; height: 46px; padding: 0; border-radius: 50%; color: var(--tw-ink); display: grid; place-items: center; cursor: pointer; }
+.tw-layers { display: grid; gap: 6px; padding: 5px; border-radius: 30px; }
+.tw-lbtn { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--tw-mut); display: grid; place-items: center; cursor: pointer; }
+.tw-lbtn.on { background: linear-gradient(160deg, #FFB347, #F28A2E); color: #fff; box-shadow: 0 4px 14px rgba(242,138,46,.45); }
 .tw-foot { position: absolute; z-index: 500; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 18px);
-  padding: 9px 16px; border-radius: 999px; background: rgba(255,255,255,.85); color: #1D2B4F; font-size: 13px; white-space: nowrap;
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 6px 20px rgba(20,30,60,.15); }
-.tw-map .leaflet-control-attribution { font-size: 10px; }
+  display: flex; align-items: center; gap: 10px; max-width: calc(100% - 28px); padding: 8px 8px 8px 16px; border-radius: 999px; font-size: 13px; color: var(--tw-ink); }
+.tw-foot > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-foot em { font-style: normal; color: var(--tw-mut); }
+.tw-live { flex: none; font-style: normal; font-size: 12px; font-weight: 650; padding: 4px 10px 4px 20px; border-radius: 999px; position: relative;
+  background: rgba(140,150,170,.18); color: var(--tw-mut); }
+.tw-live::before { content: ""; position: absolute; left: 9px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: currentColor; }
+.tw-live.ok { background: rgba(63,179,127,.16); color: #2E9B69; }
+.tw-map.dark .tw-live.ok { color: #7FE0B0; }
+.tw-live.ok::before { animation: tw-pulse 1.6s ease-in-out infinite; }
+.tw-short { display: none; }
+@media (max-width: 520px) {
+  .tw-brand, .tw-long { display: none; }
+  .tw-short { display: inline; }
+  .tw-title { padding: 8px 12px 8px 10px; font-size: 13.5px; }
+}
+.tw-place { text-align: center; line-height: 1.1; color: #1D2B4F; text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 0 10px rgba(255,255,255,.8); }
+.tw-place b { display: block; font-size: 13px; font-weight: 700; }
+.tw-place span { display: block; font-size: 10px; font-weight: 500; opacity: .8; }
+.tw-place.big b { font-size: 15.5px; }
+.tw-place.big span { font-size: 11px; }
+.tw-zoomed-out .tw-place.minor { display: none; }
+.tw-map.dark .tw-place { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.6); }
+.tw-me i { display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: #2F80ED; border: 3px solid #fff; box-shadow: 0 0 0 0 rgba(47,128,237,.5); animation: tw-ping 1.8s ease-out infinite; }
+@keyframes tw-ping { 0% { box-shadow: 0 0 0 0 rgba(47,128,237,.55); } 100% { box-shadow: 0 0 0 16px rgba(47,128,237,0); } }
+.tw-map .leaflet-popup-content-wrapper { border-radius: 14px; }
+.tw-map .leaflet-control-attribution { font-size: 10px; background: rgba(255,255,255,.6); }
+.tw-map.dark .leaflet-control-attribution { background: rgba(0,0,0,.35); color: #ccd; }
+.tw-map.dark .leaflet-control-attribution a { color: #9cc3ff; }
+@media (prefers-reduced-motion: reduce) { .tw-live.ok::before, .tw-me i, .tw-gbtn.busy svg { animation: none; } }
 
 /* ===== 天氣主畫面：左邊溫度、右邊貓咪；穿搭標籤；預報卡在摘要卡上面；外出指數放進摘要卡 ===== */
 .lw-hero { position: relative; margin-bottom: 6px; }
