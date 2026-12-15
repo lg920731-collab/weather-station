@@ -1,0 +1,189 @@
+/* =====================================================================
+   iPhone（iOS 設定 App）風格
+   放在所有樣式最後面，蓋過原本的配色和形狀；拿掉這個檔案就會回到舊樣式。
+   淺色：系統淺灰底 #F2F2F7＋白色圓角清單；深色：深藍黑底（不用灰色）
+   ===================================================================== */
+
+/* ---------- 顏色（淺色）---------- */
+:root body.wx-mode {
+  --bg: #F2F2F7; --surface: #FFFFFF; --sunken: rgba(118,118,128,.12);
+  --ink: #000000; --muted: #8A8A8E; --line: rgba(60,60,67,.18); --chev: rgba(60,60,67,.3);
+  --comfort: #2DB24F; --heat: #FF9500; --damp: #007AFF; --alert: #FF3B30; --pres: #AF52DE; --lux: #E6A700;
+  --ios-green: #34C759; --ios-seg-on: #FFFFFF; --ios-bar: #F9F9F9; --ios-bar-line: rgba(0,0,0,.18);
+  /* 舊的天空、毛玻璃變數全部改成平的系統底色 */
+  --lw-a: #F2F2F7; --lw-b: #F2F2F7; --lw-c: #F2F2F7;
+  --lw-ink: #000000; --lw-mut: #8A8A8E; --lw-glass: #FFFFFF; --lw-line: rgba(60,60,67,.14); --lw-bar: #F9F9F9;
+}
+/* ---------- 顏色（深色）---------- */
+:root[data-theme="dark"] body.wx-mode, :root[data-theme="dark"] body.wx-mode[data-sky] {
+  --bg: #05070F; --surface: #141A2B; --sunken: rgba(120,132,170,.18);
+  --ink: #FFFFFF; --muted: rgba(235,235,245,.6); --line: rgba(140,152,190,.22); --chev: rgba(235,235,245,.3);
+  --comfort: #30D158; --heat: #FF9F0A; --damp: #0A84FF; --alert: #FF453A; --pres: #BF5AF2; --lux: #FFD60A;
+  --ios-green: #30D158; --ios-seg-on: #3A4460; --ios-bar: #0A0D18; --ios-bar-line: rgba(255,255,255,.12);
+  --lw-a: #05070F; --lw-b: #05070F; --lw-c: #05070F;
+  --lw-ink: #FFFFFF; --lw-mut: rgba(235,235,245,.6); --lw-glass: #141A2B; --lw-line: rgba(140,152,190,.2); --lw-bar: #0A0D18;
+}
+
+/* ---------- 字型：iPhone 系統字（電腦上用 Segoe UI／微軟正黑體）---------- */
+html body.wx-mode {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Helvetica Neue", "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  font-size: 17px; letter-spacing: -.01em;
+  background: var(--bg); color: var(--ink);
+}
+html body.wx-mode .num {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+}
+html body.wx-mode :focus-visible { outline-color: var(--damp); }
+
+/* ---------- 大標題（每一頁最上面）---------- */
+html body.wx-mode .hello h1, html body.wx-mode .settings h1, html body.wx-mode .ios-title, html body.wx-mode .hero h1 {
+  font-size: 34px; font-weight: 700; letter-spacing: .01em; line-height: 1.2; margin: 6px 0 4px; color: var(--ink);
+}
+html body.wx-mode .hello .date { font-size: 15px; color: var(--muted); }
+html body.wx-mode .summary { font-size: 15px; color: var(--muted); margin: 10px 0 18px; }
+html body.wx-mode .summary b { color: var(--ink); font-weight: 600; }
+html body.wx-mode .settings h1 { margin-bottom: 14px; }
+.ios-title { display: block; }
+
+/* ---------- 卡片：白色圓角、沒有陰影和外框（像 iOS 清單）---------- */
+html body.wx-mode .dev, html body.wx-mode .group, html body.wx-mode .empty, html body.wx-mode .glass,
+html body.wx-mode .metric, html body.wx-mode .panel {
+  background: var(--surface); border: 0; box-shadow: none; color: var(--ink);
+}
+html body.wx-mode .dev { border-radius: 20px; padding: 16px 16px 14px; }
+html body.wx-mode .dev.bad { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tone) 65%, transparent); }
+html body.wx-mode .dev:active { transform: scale(.985); transition: transform .1s; }
+html body.wx-mode .dev-name { font-size: 17px; font-weight: 600; }
+html body.wx-mode .dev-sub { font-size: 13px; color: var(--muted); }
+html body.wx-mode .dev .big { font-weight: 300; font-size: 60px; letter-spacing: -.03em; }
+html body.wx-mode .dev .big small { font-size: 24px; font-weight: 400; }
+html body.wx-mode .dev-row { border-top: .5px solid var(--line); }
+html body.wx-mode .dev-row b { font-size: 19px; font-weight: 500; }
+html body.wx-mode .more { color: var(--damp); }
+html body.wx-mode .empty, html body.wx-mode .group { border-radius: 12px; }
+html body.wx-mode .glass { border-radius: 16px; }
+html body.wx-mode .comfort { border-radius: 14px; }
+
+/* ---------- 設定清單 ---------- */
+html body.wx-mode .group-title { font-size: 13px; color: var(--muted); margin: 24px 16px 7px; letter-spacing: 0; }
+html body.wx-mode .item { min-height: 44px; padding: 11px 16px; font-size: 17px; position: relative; }
+html body.wx-mode .item + .item { border-top: 0; }
+html body.wx-mode .item + .item::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; height: .5px; background: var(--line); }
+html body.wx-mode .item:active:not(.static) { background: var(--sunken); }
+html body.wx-mode .item .t small { font-size: 13px; color: var(--muted); }
+html body.wx-mode .item .chev { color: var(--chev); font-size: 24px; font-weight: 300; line-height: 1; }
+html body.wx-mode #logoutRow .t { color: var(--alert); }
+html body.wx-mode .about { font-size: 13px; color: var(--muted); }
+
+/* iOS 開關 */
+html body.wx-mode .switch { width: 51px; height: 31px; }
+html body.wx-mode .switch span { border-radius: 16px; background: rgba(120,120,128,.2); }
+html body.wx-mode .switch span::after { top: 2px; left: 2px; width: 27px; height: 27px; box-shadow: 0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16); }
+html body.wx-mode .switch input:checked + span { background: var(--ios-green); }
+html body.wx-mode .switch input:checked + span::after { transform: translateX(20px); }
+
+/* iOS 分段按鈕 */
+html body.wx-mode .seg { background: var(--sunken); border-radius: 9px; padding: 2px; }
+html body.wx-mode .seg button { font-size: 13px; padding: 6px 12px; border-radius: 7px; color: var(--ink); font-weight: 500; }
+html body.wx-mode .seg button.on { background: var(--ios-seg-on); color: var(--ink); font-weight: 600;
+  box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04); }
+
+/* ---------- 按鈕、連結、輸入框 ---------- */
+html body.wx-mode .btn { background: var(--damp); color: #fff; border-radius: 12px; padding: 14px 18px; font-size: 17px; font-weight: 600; }
+html body.wx-mode .btn.soft { background: color-mix(in srgb, var(--damp) 13%, transparent); color: var(--damp); }
+html body.wx-mode .btn.danger { background: color-mix(in srgb, var(--alert) 13%, transparent); color: var(--alert); }
+html body.wx-mode .btn:active { opacity: .7; }
+html body.wx-mode .link, html body.wx-mode .link-btn, html body.wx-mode .back { color: var(--damp); }
+html body.wx-mode .field span { font-size: 13px; color: var(--muted); margin-left: 4px; }
+html body.wx-mode .field input, html body.wx-mode .field select, html body.wx-mode .ask-row input,
+html body.wx-mode .wx-pick select, html body.wx-mode .wx-pick input {
+  border: 0; border-radius: 10px; background: var(--sunken); padding: 11px 14px; color: var(--ink);
+}
+html body.wx-mode .msg.ok { color: var(--comfort); }
+
+/* ---------- 底部選單：iOS 分頁列 ---------- */
+html body.wx-mode .tabbar { background: var(--ios-bar); border-top: .5px solid var(--ios-bar-line); padding-top: 6px; }
+html body.wx-mode .tabbar button, html body.wx-mode .tabbar a { color: #999999; font-size: 10px; font-weight: 500; gap: 1px; }
+html body.wx-mode .tabbar svg { width: 27px; height: 27px; }
+html body.wx-mode .tabbar .on { color: var(--damp); font-weight: 600; }
+:root[data-theme="dark"] body.wx-mode .tabbar button:not(.on) { color: #7D8295; }
+
+/* ---------- 底部面板（sheet）---------- */
+html body.wx-mode .sheet-back { background: rgba(0,0,0,.4); }
+html body.wx-mode .sheet { background: var(--bg); border-radius: 14px 14px 0 0; padding-top: 6px; }
+html body.wx-mode .sheet::before { width: 36px; height: 5px; background: var(--chev); margin-bottom: 16px; }
+html body.wx-mode .sheet h2 { font-size: 22px; font-weight: 700; }
+html body.wx-mode .sheet .lead { font-size: 14px; color: var(--muted); }
+html body.wx-mode .sheet .field input, html body.wx-mode .sheet .field select { background: var(--surface); }
+html body.wx-mode .sheet .actions { gap: 8px; }
+html body.wx-mode .sheet .actions .btn { background: var(--surface); color: var(--damp); font-weight: 500; }
+html body.wx-mode .sheet .actions .btn.danger { color: var(--alert); }
+/* Wi-Fi、位置清單：變成白色圓角清單 */
+html body.wx-mode .wlist { background: var(--surface); border-radius: 12px; padding: 0 0 0 16px; }
+html body.wx-mode .wlist:empty { display: none; }
+html body.wx-mode .wlist li { border-bottom: .5px solid var(--line); padding: 11px 16px 11px 0; }
+html body.wx-mode .wlist li:last-child { border-bottom: 0; }
+html body.wx-mode .wlist li button { color: var(--alert); font-weight: 500; }
+html body.wx-mode .radios { background: var(--surface); border-radius: 12px; padding: 0 16px; }
+html body.wx-mode .radios label { border-bottom: .5px solid var(--line); }
+html body.wx-mode .radios label:last-child { border-bottom: 0; }
+html body.wx-mode .radios input { accent-color: var(--damp); }
+html body.wx-mode .nearby button { border: 0; background: var(--surface); color: var(--damp); font-weight: 500; }
+html body.wx-mode .nearby button small { color: var(--muted); font-weight: 400; }
+html body.wx-mode .sheet h3 { font-size: 13px; font-weight: 400; color: var(--muted); margin: 20px 16px 7px; }
+
+/* ---------- 提示訊息：iOS 的黑色小提示 ---------- */
+html body.wx-mode .toast { background: rgba(28,28,30,.92); color: #fff; border-radius: 14px; font-size: 15px; padding: 11px 18px; }
+
+/* ---------- 天氣頁 ---------- */
+html body.wx-mode .lw-place { background: none; border: 0; padding: 4px 0; font-size: 17px; font-weight: 600; color: var(--ink); }
+html body.wx-mode .lw-place span { color: var(--damp); font-weight: 500; }
+html body.wx-mode .lw-find { background: var(--surface); border: 0; color: var(--damp); width: 38px; height: 38px; min-width: 38px; }
+html body.wx-mode .lw-temp { font-weight: 200; font-size: 88px; letter-spacing: -.04em; }
+html body.wx-mode .lw-sub { font-size: 15px; color: var(--muted); }
+html body.wx-mode .lw-tip { border-radius: 14px; font-size: 15px; }
+html body.wx-mode .lw-badge { background: color-mix(in srgb, var(--comfort) 15%, transparent); color: var(--comfort); border-radius: 7px; }
+html body.wx-mode .lw-card-title { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+html body.wx-mode .lw-hours .fc { margin-top: 10px; }
+html body.wx-mode .fc > div { background: none; color: var(--muted); border-radius: 12px; padding: 6px 2px; }
+html body.wx-mode .fc > div:first-child { background: var(--sunken); }
+html body.wx-mode .fc b { color: var(--ink); font-weight: 500; }
+html body.wx-mode .fc .pop { color: var(--damp); }
+html body.wx-mode .lw-sum h3 { color: var(--ink); font-size: 20px; font-weight: 700; }
+html body.wx-mode .lw-sum p { color: var(--muted); font-size: 14px; }
+html body.wx-mode .lw-stats { border-top: .5px solid var(--line); }
+html body.wx-mode .lw-stats b { color: var(--ink); font-weight: 600; }
+html body.wx-mode .lw-src { color: var(--muted); }
+html body.wx-mode .wx-h { font-size: 22px; font-weight: 700; color: var(--ink); margin: 26px 2px 10px; }
+html body.wx-mode .lw-dev-where b, html body.wx-mode .lw-dev-now .num { color: var(--ink); }
+html body.wx-mode .lw-dev-now .num { font-weight: 300; }
+html body.wx-mode .lw-search { background: var(--surface); border: 0; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.14); }
+html body.wx-mode .lw-search select, html body.wx-mode .lw-search input { border: 0; background: var(--sunken); color: var(--ink); }
+html body.wx-mode .lw-go { background: var(--damp); }
+html body.wx-mode .lw-chip { border: 0; background: var(--sunken); color: var(--damp); font-weight: 500; }
+
+/* ---------- 裝置頁 ---------- */
+html body.wx-mode .bar .back { font-size: 17px; font-weight: 400; }
+html body.wx-mode .bar .back span { font-size: 30px; font-weight: 300; }
+html body.wx-mode .hero .sub { font-size: 15px; color: var(--muted); }
+html body.wx-mode .hero .big { font-weight: 200; letter-spacing: -.04em; }
+html body.wx-mode .hero .big small { font-weight: 300; }
+html body.wx-mode .hero .verdict { font-weight: 600; }
+html body.wx-mode .metric { border-radius: 14px; }
+html body.wx-mode .metric > span { font-size: 13px; color: var(--muted); }
+html body.wx-mode .metric b { font-size: 25px; font-weight: 500; }
+html body.wx-mode .panel { border-radius: 16px; padding: 16px; }
+html body.wx-mode .panel h2 { font-size: 20px; font-weight: 700; }
+html body.wx-mode .badge { background: var(--sunken); color: var(--muted); border-radius: 7px; }
+html body.wx-mode .divider { border-top: .5px solid var(--line); }
+html body.wx-mode .chip { background: var(--sunken); color: var(--damp); font-weight: 500; }
+html body.wx-mode .ask-row button { background: var(--damp); color: #fff; border-radius: 10px; }
+html body.wx-mode .answer, html body.wx-mode .stat { background: var(--sunken); border-radius: 12px; }
+html body.wx-mode .range-row input[type=range] { accent-color: var(--damp); }
+
+/* 往上、往下拉過頭時露出來的底色 */
+html { background: #F2F2F7; }
+html[data-theme="dark"] { background: #05070F; }
+:root[data-theme="dark"] body.wx-mode .lw-sum h3 { color: var(--ink); }
+:root[data-theme="dark"] body.wx-mode .lw-badge { color: var(--comfort); }
