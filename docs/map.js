@@ -96,9 +96,11 @@ function applyTwBasemapTheme() {
   const esri = (svc) => `https://server.arcgisonline.com/ArcGIS/rest/services/${svc}/MapServer/tile/{z}/{y}/{x}`;
   // 淺色：地形底圖＋山脈陰影；深色：有海底地形的海洋底圖，再整體調暗，海面是深藍色
   twBaseLayer = L.tileLayer(esri(dark ? "Ocean/World_Ocean_Base" : "World_Terrain_Base"),
-    { attribution: "底圖 © Esri・資料：中央氣象署", maxNativeZoom: 13, className: dark ? "tw-darkbase" : "" }).addTo(twMap);
+    // Esri 地形／海洋底圖只畫到縮放等級 9～10，再放大會變成「Map data not yet available」
+    // → 只抓到它有資料的等級，更近的時候把那張圖放大來用
+    { attribution: "底圖 © Esri・資料：中央氣象署", maxNativeZoom: dark ? 10 : 9, className: dark ? "tw-darkbase" : "" }).addTo(twMap);
   twTerrain = dark ? null : L.tileLayer(esri("Elevation/World_Hillshade"),
-    { maxNativeZoom: 13, opacity: 0.35, className: "tw-hill" }).addTo(twMap);
+    { maxNativeZoom: 12, opacity: 0.35, className: "tw-hill" }).addTo(twMap);
   if (!twMap.getPane("labels")) {
     twMap.createPane("labels");
     twMap.getPane("labels").style.zIndex = 450;   // 地名在色塊上面
@@ -186,7 +188,7 @@ $("twLocate").onclick = async () => {
   if (!pos) { toast("拿不到位置，請允許這個網站使用定位"); return; }
   if (twMe) twMe.remove();
   twMe = L.marker([pos.lat, pos.lon], { icon: L.divIcon({ className: "tw-me", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false }).addTo(twMap);
-  twMap.flyTo([pos.lat, pos.lon], 9.5, { duration: 0.8 });
+  twMap.flyTo([pos.lat, pos.lon], 9, { duration: 0.8 });
   const n = twNearest(pos.lat, pos.lon);
   if (n) twMe.bindPopup(`<b>我的位置</b><br>最近的測站：${esc(n[3] || "")} ${n[2]}${twLayer === "rain" ? " mm" : " °C"}`).openPopup();
 };
