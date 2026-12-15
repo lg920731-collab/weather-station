@@ -119,8 +119,7 @@ pre { background: var(--sunken); border-radius: 10px; padding: 10px 12px; overfl
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: flex; justify-content: center; gap: 8px;
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  background: var(--surface);
   border-top: 1px solid var(--line);
 }
 .tabbar a, .tabbar button {
@@ -220,40 +219,38 @@ html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 
 /* ===== 天空背景＋毛玻璃（所有頁面共用）===== */
 /* ---------- 天氣分頁：整頁天空 ---------- */
-body.wx-mode { --lw-ink: #1D2B4F; --lw-mut: #4F5D7E; --lw-glass: rgba(255,255,255,.55); --lw-line: rgba(255,255,255,.7);
+body.wx-mode { --lw-ink: #1D2B4F; --lw-mut: #4F5D7E; --lw-glass: rgba(255,255,255,.8); --lw-line: rgba(255,255,255,.7);
   background: linear-gradient(180deg, var(--lw-a) 0%, var(--lw-b) 55%, var(--lw-c) 100%); min-height: 100vh; color: var(--lw-ink); }
 #view-weather { overflow-x: clip; }
 body.wx-mode { --lw-a: #C9D8EC; --lw-b: #E4EBF3; --lw-c: #DCE9D3; }
-:root[data-theme="dark"] body.wx-mode { --lw-a: #1A2347; --lw-b: #2B3768; --lw-c: #253F49; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.5); --lw-line: rgba(255,255,255,.16); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode { --lw-a: #1A2347; --lw-b: #2B3768; --lw-c: #253F49; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(20,28,60,.5); --lw-line: rgba(255,255,255,.16); } }
+:root[data-theme="dark"] body.wx-mode { --lw-a: #1A2347; --lw-b: #2B3768; --lw-c: #253F49; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(30,40,78,.82); --lw-line: rgba(255,255,255,.16); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode { --lw-a: #1A2347; --lw-b: #2B3768; --lw-c: #253F49; --lw-ink: #F1F4FF; --lw-mut: #C3CBEA; --lw-glass: rgba(30,40,78,.82); --lw-line: rgba(255,255,255,.16); } }
 /* 環境、設定頁也用同一套毛玻璃 */
 body.wx-mode { --sunken: rgba(255,255,255,.38); }
 body.wx-mode .dev, body.wx-mode .group, body.wx-mode .empty {
-  background: var(--lw-glass); border: 1px solid var(--lw-line); box-shadow: 0 8px 24px rgba(30,45,90,.08);
-  backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); }
+  background: var(--lw-glass); border: 1px solid var(--lw-line); box-shadow: 0 8px 24px rgba(30,45,90,.08); }
 body.wx-mode .dev-row { border-top-color: var(--lw-line); }
 body.wx-mode .comfort { border-radius: 16px; }
 body.wx-mode .hello h1, body.wx-mode .settings h1 { color: var(--lw-ink); }
 body.wx-mode .hello .date, body.wx-mode .summary { color: var(--lw-mut); }
 body.wx-mode .summary b { color: var(--lw-ink); }
-body.wx-mode .tabbar { background: var(--lw-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top-color: var(--lw-line); }
+body.wx-mode .tabbar { background: var(--lw-bar); border-top-color: var(--lw-line); }
 body.wx-mode .tabbar button { color: var(--lw-mut); }
 body.wx-mode .tabbar .on { color: var(--lw-ink); }
-.glass { background: var(--lw-glass); border: 1px solid var(--lw-line); border-radius: 22px;
-  backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); color: var(--lw-ink); }
+.glass { background: var(--lw-glass); border: 1px solid var(--lw-line); border-radius: 22px; color: var(--lw-ink); }
 .lw-top { display: flex; align-items: center; gap: 8px; }
 .lw-find { margin-left: auto; flex: none; width: 40px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%; aspect-ratio: 1;
   display: grid; place-items: center; border: 1px solid var(--lw-line); background: var(--lw-glass); line-height: 1;
-  font-size: 17px; cursor: pointer; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); -webkit-appearance: none; appearance: none; }
+  font-size: 17px; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .lw-search { position: absolute; z-index: 5; left: 0; right: 0; top: 46px; padding: 10px; border-radius: 18px; box-shadow: 0 10px 30px rgba(30,40,80,.18); background: rgba(255,255,255,.85); }
 #wxHere > .lw-search { position: static; margin: 8px 0 12px; }
 .lw-search-row { display: grid; grid-template-columns: 100px 1fr 38px; align-items: center; gap: 6px; }
 .lw-search select, .lw-search input { min-width: 0; font: inherit; font-size: 16px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--lw-line); background: rgba(255,255,255,.7); color: #1D2B4F; }
 .lw-go { border: 0; width: 38px; height: 38px; padding: 0; align-self: center; border-radius: 50%; background: #1D2B4F; color: #fff; font-size: 16px; cursor: pointer; }
 .lw-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.lw-chip { border: 1px solid var(--lw-line); background: rgba(255,255,255,.6); color: #1D2B4F; font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+.lw-chip { border: 1px solid var(--lw-line); background: rgba(255,255,255,.85); color: #1D2B4F; font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; cursor: pointer; }
 .lw-place { font-weight: 650; font-size: 15px; color: var(--lw-ink);
-  background: var(--lw-glass); border: 1px solid var(--lw-line); padding: 8px 14px; border-radius: 999px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  background: var(--lw-glass); border: 1px solid var(--lw-line); padding: 8px 14px; border-radius: 999px; }
 .lw-place span { font-weight: 500; color: var(--lw-mut); margin-left: 4px; }
 @keyframes lw-float { 50% { transform: translateY(-4px) rotate(4deg); } }
 .lw-sum h3 { margin: 0; font-size: 19px; color: #D9762E; }
@@ -275,8 +272,7 @@ body.wx-mode .wx-h { color: var(--lw-ink); }
 .lw-dev-now .num { font-size: 26px; font-weight: 650; color: var(--lw-ink); }
 .lw-dev-tip { font-size: 12.5px; color: var(--lw-mut); margin-top: 2px; line-height: 1.4; }
 body.wx-mode .metric, body.wx-mode .panel {
-  background: var(--lw-glass); border: 1px solid var(--lw-line); box-shadow: 0 8px 24px rgba(30,45,90,.08);
-  backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2); }
+  background: var(--lw-glass); border: 1px solid var(--lw-line); box-shadow: 0 8px 24px rgba(30,45,90,.08); }
 body.wx-mode .seg button.on { background: rgba(255,255,255,.75); }
 body.wx-mode .hero h1 { color: var(--lw-ink); }
 
@@ -296,19 +292,17 @@ body.wx-mode .hero h1 { color: var(--lw-ink); }
 
 /* ===== 全台分布地圖（氣溫／雨量）===== */
 .lw-find + .lw-find { margin-left: 8px; }
-.tw-map { --tw-glass: rgba(255,255,255,.84); --tw-ink: #1D2B4F; --tw-mut: #5A6785; --tw-line: rgba(20,30,60,.10); --tw-shadow: 0 8px 24px rgba(20,30,60,.16);
+.tw-map { --tw-glass: rgba(255,255,255,.94); --tw-ink: #1D2B4F; --tw-mut: #5A6785; --tw-line: rgba(20,30,60,.10); --tw-shadow: 0 8px 24px rgba(20,30,60,.16);
   position: fixed; inset: 0; z-index: 60; background: #CFDDE8; color: var(--tw-ink); }
-.tw-map.dark { --tw-glass: rgba(24,32,58,.78); --tw-ink: #EEF2FF; --tw-mut: #AAB5D6; --tw-line: rgba(255,255,255,.12); --tw-shadow: 0 8px 24px rgba(0,0,0,.35); background: #1B2540; }
+.tw-map.dark { --tw-glass: rgba(26,34,62,.93); --tw-ink: #EEF2FF; --tw-mut: #AAB5D6; --tw-line: rgba(255,255,255,.12); --tw-shadow: 0 8px 24px rgba(0,0,0,.35); background: #1B2540; }
 .tw-map-canvas { position: absolute; inset: 0; }
 .tw-map .leaflet-container { background: transparent; font: inherit; }
 .tw-hill { mix-blend-mode: multiply; }
 .tw-darkbase { filter: brightness(.5) contrast(1.15) saturate(.9); }
-.tw-glass { background: var(--tw-glass); border: 1px solid var(--tw-line); box-shadow: var(--tw-shadow);
-  backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); }
+.tw-glass { background: var(--tw-glass); border: 1px solid var(--tw-line); box-shadow: var(--tw-shadow); }
 .tw-left { position: absolute; z-index: 500; left: 14px; top: calc(env(safe-area-inset-top) + 14px); display: grid; gap: 10px; justify-items: start; }
 .tw-title, .tw-legend, .tw-group, .tw-round, .tw-layers, .tw-foot {
-  background: var(--tw-glass); border: 1px solid var(--tw-line); box-shadow: var(--tw-shadow);
-  backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); }
+  background: var(--tw-glass); border: 1px solid var(--tw-line); box-shadow: var(--tw-shadow); }
 .tw-title { display: flex; align-items: center; gap: 7px; padding: 8px 14px 8px 11px; border-radius: 999px; font-size: 14px; font-weight: 650; white-space: nowrap; }
 .tw-title svg { flex: none; }
 .tw-legend { min-width: 86px; padding: 10px 12px; border-radius: 18px; font-size: 13px; }
@@ -354,7 +348,7 @@ body.wx-mode .hero h1 { color: var(--lw-ink); }
 .tw-me i { display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: #2F80ED; border: 3px solid #fff; box-shadow: 0 0 0 0 rgba(47,128,237,.5); animation: tw-ping 1.8s ease-out infinite; }
 @keyframes tw-ping { 0% { box-shadow: 0 0 0 0 rgba(47,128,237,.55); } 100% { box-shadow: 0 0 0 16px rgba(47,128,237,0); } }
 .tw-map .leaflet-popup-content-wrapper { border-radius: 14px; }
-.tw-map .leaflet-control-attribution { font-size: 10px; background: rgba(255,255,255,.6); }
+.tw-map .leaflet-control-attribution { font-size: 10px; background: rgba(255,255,255,.8); }
 .tw-map.dark .leaflet-control-attribution { background: rgba(0,0,0,.35); color: #ccd; }
 .tw-map.dark .leaflet-control-attribution a { color: #9cc3ff; }
 @media (prefers-reduced-motion: reduce) { .tw-live.ok::before, .tw-me i, .tw-gbtn.busy svg { animation: none; } }
@@ -398,3 +392,10 @@ body.wx-mode .hero h1 { color: var(--lw-ink); }
 @media (min-width: 600px) {
   .lw-main { grid-template-columns: auto 168px; justify-content: center; column-gap: clamp(48px, 9vw, 140px); }
 }
+
+/* ===== 不用毛玻璃模糊（舊手機捲動會頓）：改用接近不透明的底色＋細邊框＋淡陰影 ===== */
+body.wx-mode { --lw-bar: #F7F9FD; }
+body.wx-mode[data-sky="night"] { --lw-bar: #161E3C; }
+:root[data-theme="dark"] body.wx-mode { --lw-bar: #161E3C; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode { --lw-bar: #161E3C; } }
+body.wx-mode .glass, body.wx-mode .dev, body.wx-mode .group, body.wx-mode .empty, body.wx-mode .metric, body.wx-mode .panel { box-shadow: 0 6px 18px rgba(30,45,90,.08); }
