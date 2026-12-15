@@ -338,11 +338,11 @@ body.wx-mode .hero h1 { color: var(--lw-ink); }
   .tw-short { display: inline; }
   .tw-title { padding: 8px 12px 8px 10px; font-size: 13.5px; }
 }
-.tw-place { text-align: center; line-height: 1.1; color: #1D2B4F; text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 0 10px rgba(255,255,255,.8); }
+.tw-place { font-size: 13px; text-align: center; line-height: 1.1; color: #1D2B4F; text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 0 10px rgba(255,255,255,.8); }
 .tw-place b { display: block; font-size: 13px; font-weight: 700; }
 .tw-place span { display: block; font-size: 10px; font-weight: 500; opacity: .8; }
-.tw-place.big b { font-size: 15.5px; }
-.tw-place.big span { font-size: 11px; }
+.tw-place.tw-major b { font-size: 15.5px; }
+.tw-place.tw-major span { font-size: 11px; }
 .tw-zoomed-out .tw-place.minor { display: none; }
 .tw-map.dark .tw-place { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.6); }
 .tw-me i { display: block; width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: #2F80ED; border: 3px solid #fff; box-shadow: 0 0 0 0 rgba(47,128,237,.5); animation: tw-ping 1.8s ease-out infinite; }
@@ -399,3 +399,11 @@ body.wx-mode[data-sky="night"] { --lw-bar: #161E3C; }
 :root[data-theme="dark"] body.wx-mode { --lw-bar: #161E3C; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.wx-mode { --lw-bar: #161E3C; } }
 body.wx-mode .glass, body.wx-mode .dev, body.wx-mode .group, body.wx-mode .empty, body.wx-mode .metric, body.wx-mode .panel { box-shadow: 0 6px 18px rgba(30,45,90,.08); }
+
+/* 電腦等寬螢幕：溫度和貓咪一起置中，不要把貓推到最右邊 */
+@media (min-width: 700px) {
+  .lw-main { grid-template-columns: auto 190px; justify-content: center; gap: 56px; }
+  .lw-left { padding-bottom: 40px; }
+  .lw-stage, .lw-stage .scene-kid { width: 190px; }
+  .lw-stage .o-cat { left: 20px; }
+}

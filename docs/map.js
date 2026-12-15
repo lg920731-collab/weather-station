@@ -107,7 +107,7 @@ function applyTwBasemapTheme() {
   if (!twPlaces) {
     twPlaces = L.layerGroup(TW_PLACES.map(([zh, en, lat, lon, rank]) => L.marker([lat, lon], {
       pane: "labels", interactive: false, keyboard: false,
-      icon: L.divIcon({ className: "tw-place" + (rank === 1 ? " big" : rank === 2 ? " minor" : ""), html: `<b>${zh}</b><span>${en}</span>`, iconSize: [90, 34], iconAnchor: [45, 17] }),
+      icon: L.divIcon({ className: "tw-place" + (rank === 1 ? " tw-major" : rank === 2 ? " minor" : ""), html: `<b>${zh}</b><span>${en}</span>`, iconSize: [90, 34], iconAnchor: [45, 17] }),
     }))).addTo(twMap);
   }
   twLabelLayer = null;
