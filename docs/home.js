@@ -387,6 +387,7 @@ async function renderWifi() {
           <button type="button" data-k="${esc(k)}">移除</button></li>`).join("")
       : `<li class="muted">清單是空的。板子現在只會連它自己記住的那一組${cur ? `（${esc(cur)}）` : ""}。</li>`;
     renderNearby(scan, Object.values(nets).map((n) => n.ssid));
+    setRescan(online);
   } catch (err) {
     ul.innerHTML = `<li class="msg err">${esc(err.message)}</li>`;
   }
@@ -402,6 +403,39 @@ function renderNearby(scan, added) {
       ${n.lock ? "🔒" : ""} ${esc(n.s)}<small>${bars(n.r)}${has ? "，已加入" : ""}</small></button>`;
   }).join("") : `<span class="muted" style="font-size:14px">還沒有掃描結果。板子連上網路後，最多 10 分鐘會回報一次。</span>`;
 }
+
+// ===== 重新掃描附近的 Wi-Fi：在資料庫留一個請求，板子下一次上傳（約 1 分鐘內）看到就會掃描並回報 =====
+let rescanTimer = null;
+function setRescan(online) {
+  const b = $("rescan"), sim = devices[wifiFor]?.info?.simulated;
+  if (rescanTimer) return;   // 正在等結果
+  b.classList.remove("busy");
+  b.innerHTML = `<span aria-hidden="true">↻</span> 重新掃描`;
+  b.disabled = !!sim || !online;
+  b.title = sim ? "模擬裝置沒有真的板子" : online ? "" : "板子離線中，連上網路後才能掃描";
+}
+$("rescan").addEventListener("click", async () => {
+  const b = $("rescan"), id = wifiFor, asked = Date.now();
+  b.disabled = true; b.classList.add("busy"); b.innerHTML = `<span aria-hidden="true">↻</span> 掃描中`;
+  $("nearbyAge").textContent = "等板子掃描，約 1 分鐘…";
+  try {
+    await dbWrite("PATCH", `/deviceScan/${id}.json`, { req: { ".sv": "timestamp" } });
+  } catch (err) {
+    toast("沒辦法送出掃描請求：" + err.message);
+    rescanTimer = null; return setRescan(true);
+  }
+  // 每 5 秒看一次結果，最多等 2 分鐘
+  rescanTimer = setInterval(async () => {
+    if (wifiFor !== id) return stop();   // 換看別台了
+    const scan = await dbRead(`/deviceScan/${id}.json`).catch(() => null);
+    if (scan?.t && scan.t >= asked - 5000 && !scan.req) {
+      stop(); await renderWifi(); toast("附近的 Wi-Fi 已更新");
+    } else if (Date.now() - asked > 120000) {
+      stop(); toast("板子沒有回應，可能剛好斷線，稍後再試一次"); await renderWifi();
+    }
+  }, 5000);
+  function stop() { clearInterval(rescanTimer); rescanTimer = null; }
+});
 
 $("nearby").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-s]");

@@ -32,13 +32,6 @@ function ringSVG(score) {
     <circle cx="32" cy="32" r="${r}" fill="none" stroke="${col}" stroke-width="5.5" stroke-linecap="round"
       stroke-dasharray="${(c * score / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>`;
 }
-// 白天出太陽用太陽圖、晚上用月亮圖（Gemini 繪製），其他天氣用表情符號
-function skyIcon(sky, sc) {
-  const h = new Date().getHours(), night = h < 6 || h >= 18;
-  if (night) return `<img src="img/moon.webp" alt="晚上" width="64" height="66">`;
-  if (!sc?.raining && /晴|多雲/.test(sky)) return `<img src="img/sun.webp" alt="出太陽" width="64" height="64">`;
-  return wxIcon(sky);
-}
 function heroHTML(out, label, note = "") {
   const o = out.obs, fc = out.forecast || [], sc = outfitScene(out), idx = outingIndex(out);
   const sky = o?.weather || fc[0]?.wx || "";
@@ -58,7 +51,6 @@ function heroHTML(out, label, note = "") {
       <div class="lw-left">
         <div class="lw-now">
           <div class="lw-temp num">${o ? fmtNum(o.temp, 0) : fmtNum(fc[0]?.temp, 0)}°</div>
-          <div class="lw-icon">${skyIcon(sky, sc)}</div>
         </div>
         <div class="lw-sub">${esc(sky)}${o?.humi != null ? `・濕度 ${o.humi}%` : ""}<br>☂ 降雨 ${idx?.pop ?? 0}%</div>
       </div>

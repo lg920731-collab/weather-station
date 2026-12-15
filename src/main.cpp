@@ -885,8 +885,17 @@ void firebaseUpload() {
       if (!bufferFlushBatch(http, *client)) break;
     }
 
+    // 網站上按了「重新掃描」→ /deviceScan/<ID>/req 會有值，馬上掃描並回報
+    //（回報時整個 /deviceScan/<ID> 會被覆蓋，請求也就一起清掉了）
+    bool scanAsked = false;
+    http.begin(*client, String(FIREBASE_DB_URL) + "/deviceScan/" DEVICE_ID "/req.json?auth=" + fbIdToken);
+    int sc = http.GET();
+    String sr = (sc > 0) ? http.getString() : "";   // 讀完回應，連線才能繼續共用
+    scanAsked = (sc == 200 && sr.length() && sr != "null");
+    if (scanAsked) Serial.println("📡 網站要求重新掃描 Wi-Fi");
+
     // 每 10 分鐘（開機後第一次上傳就會做）向網站拿 Wi-Fi 清單
-    if (!wifiSyncedOnce || millis() - lastWifiSync > WIFI_SYNC_INTERVAL) syncCloudWiFi(http, *client);
+    if (scanAsked || !wifiSyncedOnce || millis() - lastWifiSync > WIFI_SYNC_INTERVAL) syncCloudWiFi(http, *client);
   }
   http.end();
 

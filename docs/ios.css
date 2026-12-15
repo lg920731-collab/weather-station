@@ -187,3 +187,8 @@ html { background: #F2F2F7; }
 html[data-theme="dark"] { background: #05070F; }
 :root[data-theme="dark"] body.wx-mode .lw-sum h3 { color: var(--ink); }
 :root[data-theme="dark"] body.wx-mode .lw-badge { color: var(--comfort); }
+
+/* ===== 主角換成真人比例的線稿：走路只輕輕上下晃，不左右搖擺 ===== */
+@keyframes walk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+html body.wx-mode .o-cat { animation: walk-bob 1.1s ease-in-out infinite; filter: none; }
+html body.wx-mode .o-shadow { opacity: .6; }

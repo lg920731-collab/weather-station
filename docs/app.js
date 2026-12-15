@@ -285,18 +285,19 @@ function outfitScene(out) {
 
   // 穿什麼
   let wear, feel;
-  if (lo < 16)      { wear = "coat";  feel = `今天很冷（最低 ${Math.round(lo)}°），穿外套、圍圍巾`; }
-  else if (lo < 22) { wear = "long";  feel = `有點涼（${Math.round(lo)}～${Math.round(hi)}°），穿長袖長褲`; }
-  else if (hi < 28) { wear = "tee";   feel = `溫度舒服（${Math.round(lo)}～${Math.round(hi)}°），短袖加長褲剛好`; }
-  else              { wear = "hot";   feel = `很熱（最高 ${Math.round(hi)}°），短袖短褲${sunny ? "，戴帽子防曬" : ""}`; }
+  if (lo < 15)      { wear = "coat";   feel = `今天很冷（最低 ${Math.round(lo)}°），穿羽絨外套、圍圍巾`; }
+  else if (lo < 19) { wear = "hoodie"; feel = `偏涼（${Math.round(lo)}～${Math.round(hi)}°），穿厚一點的長袖或帽 T`; }
+  else if (lo < 22) { wear = "long";   feel = `有點涼（${Math.round(lo)}～${Math.round(hi)}°），短袖外面加一件薄外套`; }
+  else if (hi < 28) { wear = "tee";    feel = `溫度舒服（${Math.round(lo)}～${Math.round(hi)}°），短袖加長褲剛好`; }
+  else              { wear = "hot";    feel = `很熱（最高 ${Math.round(hi)}°），短袖短褲${sunny ? "，戴帽子、墨鏡防曬" : ""}`; }
   const umb = raining ? "，外面在下雨，記得撐傘" :
     rainSoon ? `，現在沒下雨，但${out.rainSoon ? hourText(out.rainSoon.t) : "等一下"}可能會下，帶把傘` : "";
 
-  // ---- 貓咪圖片（Gemini 繪製）：依穿搭和雨傘挑一張 ----
+  // ---- 主角線稿（Gemini 繪製）：依穿搭和雨傘挑一張 ----
   const umbState = raining ? "open" : rainSoon ? "closed" : "";
-  // 4 種穿搭 × 3 種雨傘狀態 = 12 張圖，檔名像 cat-tee-open.webp
+  // 5 種穿搭 × 3 種雨傘狀態 = 15 張圖，檔名像 cat-tee-open.webp（沿用舊檔名，不用改其他程式）
   const pick = umbState ? `${wear}-${umbState}` : wear;
-  const kid = `<img class="o-cat" src="img/cat-${pick}.webp" alt="" width="99" height="150" decoding="async">`;
+  const kid = `<img class="o-cat" src="img/cat-${pick}.webp?v=2" alt="" width="99" height="150" decoding="async">`;
 
   // 背景
   const drops = raining ? Array.from({ length: 14 }, (_, i) =>
@@ -318,7 +319,7 @@ function outfitScene(out) {
     <svg class="scene-bg" aria-hidden="true" viewBox="0 0 340 150" preserveAspectRatio="xMidYMid slice">${bg}${clouds}${grass}<g stroke="#9DB4FF" stroke-width="1.6" stroke-linecap="round">${drops}</g></svg>
     <div class="scene-kid" aria-hidden="true"><span class="o-shadow"></span>${kid}</div>
   </div>`;
-  return { html, kid: `<div class="scene-kid" aria-hidden="true"><span class="o-shadow"></span>${kid}</div>`, text: tip, cat: `img/cat-${pick}.webp`, mood, raining, rainSoon, lo, hi };
+  return { html, kid: `<div class="scene-kid" aria-hidden="true"><span class="o-shadow"></span>${kid}</div>`, text: tip, cat: `img/cat-${pick}.webp?v=2`, mood, raining, rainSoon, lo, hi };
 }
 
 // 外出指數 0～100：溫度離舒適區越遠、越可能下雨、越潮濕，分數越低

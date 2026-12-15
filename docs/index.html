@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/500.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/600.css">
-  <link rel="stylesheet" href="app.css?v=33">
-  <script src="app.js?v=33"></script>
+  <link rel="stylesheet" href="app.css?v=35">
+  <script src="app.js?v=35"></script>
   <style>
     /* ---------- 頁首 ---------- */
     .hello h1 { font-size: 30px; line-height: 1.2; margin: 6px 0 2px; letter-spacing: .02em; }
@@ -114,9 +114,14 @@
     .nearby button small { color: var(--muted); margin-left: 4px; }
     .nearby button.added { opacity: .45; cursor: default; }
     .sheet h3 { font-size: 15px; margin: 18px 0 6px; }
+    .nearby-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .rescan { flex: none; border: 0; background: none; padding: 4px 0; color: var(--damp); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+    .rescan:disabled { color: var(--muted); cursor: default; }
+    .rescan.busy span { display: inline-block; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .sheet .actions { display: grid; gap: 10px; margin-top: 6px; }
   </style>
-  <link rel="stylesheet" href="ios.css?v=33">
+  <link rel="stylesheet" href="ios.css?v=35">
 </head>
 <body class="wx-mode" data-sky="day">
 <main class="wrap">
@@ -260,7 +265,8 @@
   <h2 id="wifiTitle">Wi-Fi</h2>
   <p class="lead">板子有網路時每 10 分鐘同步一次。到了清單裡的地方，會自動連上訊號最強的那個。</p>
   <ul class="wlist" id="wifiList"></ul>
-  <h3>附近的 Wi-Fi <span class="muted" id="nearbyAge" style="font-weight:400; font-size:13px"></span></h3>
+  <h3 class="nearby-h"><span>附近的 Wi-Fi <span class="muted" id="nearbyAge" style="font-weight:400; font-size:13px"></span></span>
+    <button class="rescan" id="rescan" type="button"><span aria-hidden="true">↻</span> 重新掃描</button></h3>
   <div class="nearby" id="nearby"></div>
   <form id="wifiForm">
     <div class="row2">
@@ -299,9 +305,9 @@
   </div>
   <div class="tw-foot" id="twFoot">讀取中…</div>
 </div>
-<script src="home.js?v=33"></script>
-<script src="weather.js?v=33"></script>
-<script src="map.js?v=33"></script>
-<script src="boot.js?v=33"></script>
+<script src="home.js?v=35"></script>
+<script src="weather.js?v=35"></script>
+<script src="map.js?v=35"></script>
+<script src="boot.js?v=35"></script>
 </body>
 </html>
