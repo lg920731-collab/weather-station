@@ -60,6 +60,7 @@ async function loadDevices() {
   }));
   try { localStorage.setItem("deviceIds", JSON.stringify(ids)); } catch {}
   renderAll();
+  if ($("aboutCount")) $("aboutCount").textContent = `${ids.length} 台`;   // 設定頁「關於」（電腦版）
   if (!$("view-weather").classList.contains("hidden")) renderDeviceWeather();
   if (isAdmin()) checkOldData();
 }

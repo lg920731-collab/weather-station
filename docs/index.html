@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/500.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/600.css">
-  <link rel="stylesheet" href="app.css?v=38">
-  <script src="app.js?v=38"></script>
+  <link rel="stylesheet" href="app.css?v=41">
+  <script src="app.js?v=41"></script>
   <style>
     /* ---------- 頁首 ---------- */
     .hello h1 { font-size: 30px; line-height: 1.2; margin: 6px 0 2px; letter-spacing: .02em; }
@@ -121,7 +121,7 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .sheet .actions { display: grid; gap: 10px; margin-top: 6px; }
   </style>
-  <link rel="stylesheet" href="ios.css?v=38">
+  <link rel="stylesheet" href="ios.css?v=41">
 </head>
 <body class="wx-mode" data-sky="day">
 <main class="wrap">
@@ -147,6 +147,7 @@
   <section id="view-settings" class="settings hidden">
     <h1>設定</h1>
 
+    <div class="set-cols"><div class="set-col">
     <div class="group-title">通知</div>
     <div class="group">
       <label class="item static" id="notifyRow">
@@ -169,6 +170,7 @@
       </div>
     </div>
 
+    </div><div class="set-col">
     <div class="group-title">裝置管理</div>
     <div class="group" id="adminGroup">
       <button class="item" id="loginRow" type="button"><span class="t">管理員登入<small>登入後可以新增、刪除裝置和設定 Wi-Fi</small></span><span class="chev">›</span></button>
@@ -177,6 +179,18 @@
       <button class="item hidden" id="logoutRow" type="button"><span class="t">登出<small id="whoami"></small></span></button>
     </div>
 
+
+    <div class="group-title desk-only">關於</div>
+    <div class="group desk-only about-card">
+      <div class="item static about-head"><img src="apple-touch-icon.png" alt="" width="52" height="52"><span class="t">隨身氣象站<small>專題作品・PWA 網頁 App</small></span></div>
+      <div class="item static"><span class="t">感測板</span><span class="v">ESP8266＋DHT11、BMP180、BH1750</span></div>
+      <div class="item static"><span class="t">資料庫</span><span class="v">Firebase Realtime Database</span></div>
+      <div class="item static"><span class="t">雲端程式</span><span class="v">Cloudflare Workers</span></div>
+      <div class="item static"><span class="t">天氣資料</span><span class="v">中央氣象署開放資料</span></div>
+      <div class="item static"><span class="t">AI</span><span class="v">Gemini・Workers AI</span></div>
+      <div class="item static"><span class="t">裝置數量</span><span class="v" id="aboutCount">--</span></div>
+    </div>
+    </div></div>
     <p class="about">環境監測站<br>ESP8266 感測，Firebase 儲存，Cloudflare 上的 AI 分析</p>
   </section>
 </main>
@@ -306,9 +320,9 @@
   </div>
   <div class="tw-foot" id="twFoot">讀取中…</div>
 </div>
-<script src="home.js?v=38"></script>
-<script src="weather.js?v=38"></script>
-<script src="map.js?v=38"></script>
-<script src="boot.js?v=38"></script>
+<script src="home.js?v=41"></script>
+<script src="weather.js?v=41"></script>
+<script src="map.js?v=41"></script>
+<script src="boot.js?v=41"></script>
 </body>
 </html>

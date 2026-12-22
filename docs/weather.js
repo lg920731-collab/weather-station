@@ -32,6 +32,60 @@ function ringSVG(score) {
     <circle cx="32" cy="32" r="${r}" fill="none" stroke="${col}" stroke-width="5.5" stroke-linecap="round"
       stroke-dasharray="${(c * score / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>`;
 }
+
+// ---- 電腦版才顯示：24 小時溫度曲線 ----
+function tempChart(fc) {
+  const pts = fc.filter((p) => typeof p.temp === "number");
+  if (pts.length < 3) return "";
+  const W = 640, H = 120, padX = 28, top = 22, bottom = 30;
+  const ts = pts.map((p) => p.temp), lo = Math.min(...ts), hi = Math.max(...ts), span = Math.max(hi - lo, 2);
+  const x = (i) => padX + (i * (W - 2 * padX)) / (pts.length - 1);
+  const y = (t) => top + (1 - (t - lo) / span) * (H - top - bottom);
+  const line = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.temp).toFixed(1)}`).join(" ");
+  const bars = pts.map((p, i) => p.pop ? `<rect x="${(x(i) - 9).toFixed(1)}" y="${(H - 4 - p.pop * 0.22).toFixed(1)}" width="18" height="${(p.pop * 0.22).toFixed(1)}" rx="3" fill="var(--damp)" opacity=".22"/>` : "").join("");
+  const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.temp).toFixed(1)}" r="4" fill="var(--surface)" stroke="var(--heat)" stroke-width="2.5"/>` +
+    `<text x="${x(i).toFixed(1)}" y="${(y(p.temp) - 10).toFixed(1)}" text-anchor="middle" font-size="13" fill="var(--muted)">${Math.round(p.temp)}°</text>`).join("");
+  return `<svg class="lw-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="未來 24 小時溫度變化，藍色長條是降雨機率">${bars}
+    <polyline points="${line}" fill="none" stroke="var(--heat)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
+}
+
+
+// ---- 手機版溫度曲線：和下面逐時格子一起左右滑，每個點對準一格（格子 66px、間距 8px、左右留 18px）----
+function tempChartM(fc) {
+  const pts = fc.filter((p) => typeof p.temp === "number");
+  if (pts.length < 3) return "";
+  const n = fc.length, W = 36 + n * 66 + (n - 1) * 8, H = 78, top = 22, bottom = 16;
+  const ts = pts.map((p) => p.temp), lo = Math.min(...ts), hi = Math.max(...ts), span = Math.max(hi - lo, 2);
+  const x = (i) => 18 + 33 + i * 74;
+  const y = (t) => top + (1 - (t - lo) / span) * (H - top - bottom);
+  const idx = fc.map((p, i) => i).filter((i) => typeof fc[i].temp === "number");
+  const line = idx.map((i) => `${x(i)},${y(fc[i].temp).toFixed(1)}`).join(" ");
+  const bars = fc.map((p, i) => p.pop ? `<rect x="${x(i) - 10}" y="${(H - 2 - p.pop * 0.14).toFixed(1)}" width="20" height="${(p.pop * 0.14).toFixed(1)}" rx="3" fill="var(--damp)" opacity=".22"/>` : "").join("");
+  const dots = idx.map((i) => `<circle cx="${x(i)}" cy="${y(fc[i].temp).toFixed(1)}" r="3.5" fill="var(--surface)" stroke="var(--heat)" stroke-width="2.2"/>` +
+    `<text x="${x(i)}" y="${(y(fc[i].temp) - 9).toFixed(1)}" text-anchor="middle" font-size="12" fill="var(--muted)">${Math.round(fc[i].temp)}°</text>`).join("");
+  return `<svg class="lw-chart-m" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="未來 24 小時溫度變化">${bars}
+    <polyline points="${line}" fill="none" stroke="var(--heat)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
+}
+// ---- 電腦版才顯示：室內（我們的裝置）和室外比一比 ----
+function indoorHTML(out) {
+  const o = out.obs;
+  if (!o || typeof devices === "undefined") return "";
+  const live = Object.entries(devices)
+    .filter(([, d]) => d?.latest && typeof d.latest.temp === "number" && Date.now() - (d.latest.t || 0) < 15 * 60e3);
+  if (!live.length) return "";
+  const rows = live.map(([id, d]) => {
+    const L = d.latest, dt = L.temp - o.temp, dh = o.humi != null && L.humi != null ? Math.round(L.humi - o.humi) : null;
+    const t = dt >= 0.5 ? `比外面暖 ${dt.toFixed(1)}°` : dt <= -0.5 ? `比外面涼 ${(-dt).toFixed(1)}°` : "和外面差不多";
+    const h = dh == null || Math.abs(dh) < 3 ? "" : `，濕度${dh > 0 ? "高" : "低"} ${Math.abs(dh)}%`;
+    return `<div class="io-row"><span class="io-name">${esc(d.info?.emoji || "📟")} ${esc(d.info?.name || id)}</span>
+      <span class="io-v"><b class="num">${fmtNum(L.temp, 1)}°</b> <small>${L.humi != null ? Math.round(L.humi) + "%" : ""}</small></span>
+      <span class="io-diff">${t}${h}</span></div>`;
+  }).join("");
+  return `<div class="glass lw-io"><div class="lw-card-title">室內 vs 室外</div>
+    <div class="io-row io-out"><span class="io-name">🌤 室外・${esc(out.place.town || "")}</span>
+      <span class="io-v"><b class="num">${fmtNum(o.temp, 1)}°</b> <small>${o.humi != null ? o.humi + "%" : ""}</small></span><span class="io-diff">氣象署觀測</span></div>
+    ${rows}</div>`;
+}
 function heroHTML(out, label, note = "") {
   const o = out.obs, fc = out.forecast || [], sc = outfitScene(out), idx = outingIndex(out);
   const sky = o?.weather || fc[0]?.wx || "";
@@ -58,7 +112,7 @@ function heroHTML(out, label, note = "") {
     </div>
   </div>
   ${sc ? `<div class="glass lw-tip"><span class="lw-badge">穿搭建議</span><span>${esc(sc.text)}</span></div>` : ""}
-  ${fc.length ? `<div class="glass lw-hours"><div class="lw-card-title">未來 24 小時</div>${fcStrip(fc)}</div>` : ""}
+  ${fc.length ? `<div class="glass lw-hours"><div class="lw-card-title">未來 24 小時</div>${tempChart(fc)}<div class="fc-scroll">${tempChartM(fc)}${fcStrip(fc)}</div></div>` : ""}
   <div class="glass lw-sum">
     <div class="lw-sum-head">
       <div><h3>${esc(idx?.label || "今天的天氣")}</h3><p>${esc(sub)}</p></div>
@@ -71,6 +125,7 @@ function heroHTML(out, label, note = "") {
       <div><i>📍</i><b>${esc(out.place.town || "--")}</b>${esc(label)}</div>
     </div>
   </div>
+  ${indoorHTML(out)}
   ${o ? `<p class="lw-src">${note ? esc(note) + "・" : ""}中央氣象署 ${esc(o.station)} 測站，${o.time ? timeAgo(Date.now() - Date.parse(o.time)) : ""}觀測</p>` : ""}`;
 }
 function deviceWxCard(out, names) {

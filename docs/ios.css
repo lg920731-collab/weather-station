@@ -269,3 +269,58 @@ html[data-skin="sky"] body.wx-mode .sheet::before { background: rgba(11,37,71,.3
   html body.wx-mode main.wrap:has(#aiPanel) > #aiPanel + .panel { grid-column: 2; }
   html body.wx-mode .hero-grid { grid-template-columns: 1fr 380px; }
 }
+
+/* ===== 電腦版：天氣頁、設定頁填滿一點 ===== */
+.desk-only, .lw-chart, .lw-io { display: none; }
+@media (min-width: 1000px) {
+  .desk-only { display: block; }
+  /* 天氣：左邊整欄變成一張卡片，主角放大 */
+  html body.wx-mode #wxHere > .lw-hero { grid-row: 1 / span 4; position: static; align-self: stretch;
+    background: var(--surface); border-radius: 20px; padding: 26px 30px 30px; display: flex; flex-direction: column; }
+  html body.wx-mode #wxHere > .lw-io { grid-column: 2; margin: 0 0 16px; padding: 14px 20px 8px; }
+  html body.wx-mode .lw-hero .lw-stage { height: 380px; }
+  html body.wx-mode .lw-hero .lw-stage .scene-kid { width: 250px; height: 372px; }
+  html body.wx-mode .lw-hero .lw-stage .o-cat { left: 13px; width: 236px; height: 360px; }
+  html body.wx-mode .lw-hero .lw-stage .o-shadow { left: 50px; right: 50px; height: 16px; }
+  html body.wx-mode #wxHere .lw-main { flex: 1; align-items: center; }
+  html body.wx-mode .lw-stage, html body.wx-mode .lw-stage .scene-kid { width: 250px; }
+  html body.wx-mode .lw-temp { font-size: 136px; }
+  html body.wx-mode .lw-sub { font-size: 17px; }
+  html body.wx-mode .lw-hero .lw-find { background: var(--sunken); }
+  /* 24 小時溫度曲線 */
+  .lw-chart { display: block; width: 100%; height: auto; margin: 6px 0 4px; }
+  /* 室內 vs 室外 */
+  .lw-io { display: block; }
+  .io-row { display: grid; grid-template-columns: minmax(0, 1.1fr) 130px minmax(0, 1.3fr); align-items: baseline; gap: 12px; padding: 11px 0; border-top: .5px solid var(--line); }
+  .io-row:first-of-type { border-top: 0; }
+  .io-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .io-v b { font-size: 24px; font-weight: 500; } .io-v small { color: var(--muted); font-size: 14px; }
+  .io-diff { color: var(--muted); font-size: 14px; }
+  .io-out .io-name, .io-out .io-v b { color: var(--damp); }
+  /* 設定：兩欄 */
+  html body.wx-mode #view-settings { max-width: 1180px; }
+  html body.wx-mode .set-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; align-items: start; }
+  html body.wx-mode .set-col > .group-title:first-child { margin-top: 4px; }
+  html body.wx-mode .about-card .item { justify-content: space-between; }
+  html body.wx-mode .about-card .v { color: var(--muted); font-size: 15px; text-align: right; }
+  html body.wx-mode .about-head { gap: 14px; justify-content: flex-start !important; }
+  html body.wx-mode .about-head img { border-radius: 12px; flex: none; }
+  html body.wx-mode .about-head .t { font-size: 19px; font-weight: 700; }
+  html body.wx-mode #view-settings > .about { display: none; }
+}
+
+/* ===== 大螢幕：整個 App 等比例放大（排版不變，只是字和卡片變大）=====
+   地圖不放大（地圖套件放大後點擊位置會跑掉）*/
+@media (min-width: 1700px) { html body.wx-mode :is(main.wrap, .tabbar, .sheet, .toast) { zoom: 1.12; } }
+@media (min-width: 2000px) { html body.wx-mode :is(main.wrap, .tabbar, .sheet, .toast) { zoom: 1.25; } }
+@media (min-width: 2400px) { html body.wx-mode :is(main.wrap, .tabbar, .sheet, .toast) { zoom: 1.4; } }
+@media (min-width: 3200px) { html body.wx-mode :is(main.wrap, .tabbar, .sheet, .toast) { zoom: 1.75; } }
+
+/* ===== 手機版：溫度曲線和逐時格子一起左右滑 ===== */
+.lw-chart-m { display: none; }
+@media (max-width: 999px) {
+  .lw-chart-m { display: block; flex: none; }
+  .lw-hours .fc-scroll { overflow-x: auto; margin: 6px -18px 0; scrollbar-width: none; }
+  .lw-hours .fc-scroll::-webkit-scrollbar { display: none; }
+  html body.wx-mode .lw-hours .fc-scroll .fc { overflow: visible; width: max-content; margin: 0; padding: 0 18px 4px; scroll-snap-type: none; }
+}
