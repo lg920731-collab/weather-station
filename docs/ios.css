@@ -216,3 +216,56 @@ html[data-skin="sky"] body.wx-mode .rescan:disabled { color: var(--on-bg-mut); o
 html[data-skin="sky"] body.wx-mode .sheet::before { background: rgba(11,37,71,.3); }
 :root[data-skin="sky"] body.wx-mode .tabbar button:not(.on) { color: #6B82A3; }
 :root[data-skin="sky"] body.wx-mode .seg { background: rgba(40,90,160,.12); }
+
+/* =====================================================================
+   電腦（寬度 1000px 以上）：左側選單＋多欄排版，不要把手機版直接放大
+   ===================================================================== */
+@media (min-width: 1000px) {
+  /* 底部分頁列 → 左側選單（像 iPad／Mac 的側邊欄）*/
+  html body.wx-mode .tabbar {
+    top: 0; bottom: 0; right: auto; width: 232px;
+    flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 4px;
+    padding: 28px 14px; border-top: 0; border-right: .5px solid var(--ios-bar-line);
+  }
+  html body.wx-mode .tabbar::before {           /* 選單最上面：App 圖示＋名稱 */
+    content: "隨身氣象站"; display: flex; align-items: center; gap: 10px; height: 40px; margin: 0 8px 22px;
+    padding-left: 42px; background: url("apple-touch-icon.png") left center / 32px 32px no-repeat;
+    font-size: 18px; font-weight: 700; color: var(--ink);
+  }
+  html body.wx-mode .tabbar button, html body.wx-mode .tabbar a {
+    flex: none; flex-direction: row; justify-content: flex-start; gap: 12px;
+    padding: 10px 14px; border-radius: 10px; font-size: 16px; font-weight: 500; color: var(--ink);
+  }
+  html body.wx-mode .tabbar svg { width: 22px; height: 22px; color: var(--damp); }
+  html body.wx-mode .tabbar button:not(.on):hover { background: var(--sunken); }
+  html body.wx-mode .tabbar .on, :root[data-theme="dark"] body.wx-mode .tabbar .on, :root[data-skin="sky"] body.wx-mode .tabbar .on {
+    background: var(--damp); color: #fff; font-weight: 600;
+  }
+  html body.wx-mode .tabbar .on svg { color: #fff; }
+  :root[data-theme="dark"] body.wx-mode .tabbar button:not(.on), :root[data-skin="sky"] body.wx-mode .tabbar button:not(.on) { color: var(--ink); }
+
+  /* 內容區：讓出左側選單，最寬 1320px，置中 */
+  html body.wx-mode:has(.tabbar) .wrap { max-width: none; margin-left: 232px; padding: 40px clamp(32px, 4vw, 72px) 56px; }
+  html body.wx-mode #view-devices, html body.wx-mode #view-weather { max-width: 1320px; margin: 0 auto; }
+  html body.wx-mode #view-settings { max-width: 760px; margin: 0 auto; }
+
+  /* 環境：裝置卡片一排 2～4 張，看螢幕多寬 */
+  html body.wx-mode .devices { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; }
+
+  /* 天氣：左邊溫度＋主角，右邊穿搭、預報、外出指數 */
+  html body.wx-mode #wxHere { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); column-gap: 28px; align-items: start; }
+  html body.wx-mode #wxHere > .lw-hero { grid-column: 1; grid-row: 1 / span 3; position: sticky; top: 24px; }
+  html body.wx-mode #wxHere > .lw-tip, html body.wx-mode #wxHere > .lw-hours, html body.wx-mode #wxHere > .lw-sum { grid-column: 2; margin-top: 0; margin-bottom: 16px; }
+  html body.wx-mode #wxHere > .lw-src { grid-column: 1 / -1; }
+  html body.wx-mode .lw-main { grid-template-columns: auto 220px; justify-content: space-between; gap: 24px; }
+  html body.wx-mode .lw-stage, html body.wx-mode .lw-stage .scene-kid { width: 220px; }
+  html body.wx-mode .lw-temp { font-size: 120px; }
+
+  /* 裝置頁：左邊問 AI、右邊歷史趨勢 */
+  html body.wx-mode main.wrap:has(#aiPanel) { max-width: 1280px; padding: 36px clamp(32px, 4vw, 72px) 56px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); column-gap: 22px; align-items: start; }
+  html body.wx-mode main.wrap:has(#aiPanel) > * { grid-column: 1 / -1; }
+  html body.wx-mode main.wrap:has(#aiPanel) > #aiPanel { grid-column: 1; }
+  html body.wx-mode main.wrap:has(#aiPanel) > #aiPanel + .panel { grid-column: 2; }
+  html body.wx-mode .hero-grid { grid-template-columns: 1fr 380px; }
+}
