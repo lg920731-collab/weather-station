@@ -99,7 +99,7 @@ export default {
     try {
       if (url.pathname === "/advice" && request.method === "GET") return await handleAdvice(request, env, cors);
       if (url.pathname === "/ask" && request.method === "POST") return await handleAsk(request, env, cors);
-      if (url.pathname === "/") return json({ ok: true, version: "12/12-outdoor", endpoints: ["GET /advice", "POST /ask", "GET /push/key", "POST /push/subscribe"] }, 200, cors);
+      if (url.pathname === "/") return json({ ok: true, version: "12/23-town", endpoints: ["GET /advice", "POST /ask", "GET /push/key", "POST /push/subscribe"] }, 200, cors);
       return json({ error: "找不到這個路徑" }, 404, cors);
     } catch (err) {
       return json({ error: String(err.message || err) }, 500, cors);
@@ -1072,14 +1072,44 @@ async function placeOfDevice(env, device, lat, lon) {
   return { county: tw(def.county), town: tw(def.town), source: info?.place ? "default" : "builtin", ssid };
 }
 
+// 座標 → 鄉鎮：先問內政部國土測繪中心（用真正的行政區界線判斷，免費、不用金鑰）
+// 查不到（逾時、被擋）才退回「最近的氣象站在哪個鄉鎮」的舊方法
 async function nearestTown(env, lat, lon) {
+  const exact = await townByBoundary(lat, lon).catch(() => null);
+  if (exact) return exact;
+  return nearestStationTown(env, lat, lon);
+}
+
+async function townByBoundary(lat, lon) {
+  if (lat < 21 || lat > 27 || lon < 117 || lon > 123) return null;          // 不在台灣附近就不用問
+  const key = new Request(`https://cache.local/town/${lat.toFixed(4)}/${lon.toFixed(4)}`);
+  const hit = await caches.default.match(key);
+  if (hit) return hit.json();
+  // TownVillagePointQuery1 用戶政的行政區界線；失敗再試地籍版的 TownVillagePointQuery
+  for (const api of ["TownVillagePointQuery1", "TownVillagePointQuery"]) {
+    try {
+      const res = await fetch(`https://api.nlsc.gov.tw/other/${api}/${lon}/${lat}/4326`, { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) continue;
+      const xml = await res.text();
+      const tag = (t) => (xml.match(new RegExp(`<${t}>\\s*([^<]+?)\\s*</${t}>`)) || [])[1];
+      const county = tag("ctyName"), town = tag("townName");
+      if (!county || !town) continue;
+      const out = { county: tw(county), town: tw(town), by: "boundary" };
+      await caches.default.put(key, new Response(JSON.stringify(out), { headers: { "Cache-Control": "max-age=2592000" } }));   // 行政區不會變，記 30 天
+      return out;
+    } catch { /* 換下一個試 */ }
+  }
+  return null;
+}
+
+async function nearestStationTown(env, lat, lon) {
   const list = await stations(env);
   let best = null, bd = Infinity;
   for (const s of list) {
     const d = distKm(lat, lon, s.lat, s.lon);
     if (d < bd && s.county && s.town) { bd = d; best = s; }
   }
-  return best ? { county: best.county, town: best.town, km: Math.round(bd * 10) / 10 } : null;
+  return best ? { county: best.county, town: best.town, km: Math.round(bd * 10) / 10, by: "station" } : null;
 }
 
 async function outdoorFor(env, place) {

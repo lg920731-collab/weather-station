@@ -324,3 +324,8 @@ html[data-skin="sky"] body.wx-mode .sheet::before { background: rgba(11,37,71,.3
   .lw-hours .fc-scroll::-webkit-scrollbar { display: none; }
   html body.wx-mode .lw-hours .fc-scroll .fc { overflow: visible; width: max-content; margin: 0; padding: 0 18px 4px; scroll-snap-type: none; }
 }
+
+/* ===== 電腦版天氣：溫度和人物往中間靠，上下也置中（不要擠在右下角）===== */
+@media (min-width: 1000px) {
+  html body.wx-mode #wxHere .lw-main { justify-content: center; column-gap: clamp(32px, 5vw, 96px); align-content: center; align-items: center; }
+}

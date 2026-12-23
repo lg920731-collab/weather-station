@@ -15,8 +15,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/500.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/600.css">
-  <link rel="stylesheet" href="app.css?v=41">
-  <script src="app.js?v=41"></script>
+  <link rel="stylesheet" href="app.css?v=42">
+  <script src="app.js?v=42"></script>
   <style>
     .wrap { padding-bottom: calc(env(safe-area-inset-bottom) + 32px); }
 
@@ -85,7 +85,7 @@
     footer { margin-top: 22px; color: var(--muted); font-size: 13px; line-height: 1.7; text-align: center; }
     @media (max-width: 380px) { .big { font-size: 88px; } .metric b { font-size: 26px; } }
   </style>
-  <link rel="stylesheet" href="ios.css?v=41">
+  <link rel="stylesheet" href="ios.css?v=42">
 </head>
 <body class="wx-mode" data-sky="day">
 <main class="wrap">
@@ -172,7 +172,7 @@
   <footer>最後更新 <span id="updated">--</span><br>裝置每分鐘上傳一次數據</footer>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script src="vendor/chart.umd.js?v=42"></script><!-- Chart.js 4.4.1，放在自己網站上：不用等外部網站，離線也能用 -->
 <script>
   // ===== 設定 =====
   const DB_URL = "https://weather-station-5099b-default-rtdb.asia-southeast1.firebasedatabase.app";
@@ -343,12 +343,21 @@
   const pad = (n) => String(n).padStart(2, "0");
 
   // 只抓需要的時間範圍（靠資料庫規則裡的 .indexOn: ["t"]）
+  // 最多等 15 秒；失敗自動再試一次（網路不穩時不會一直卡在「載入中」）
   async function loadRange(hours) {
     const since = Date.now() - hours * 3600 * 1000;
     const url = `${DEV_URL}/readings.json?orderBy=%22t%22&startAt=${since}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const obj = (await res.json()) || {};
+    let obj;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        obj = (await res.json()) || {};
+        break;
+      } catch (err) {
+        if (attempt >= 2) throw err.name === "TimeoutError" ? new Error("連線逾時") : err;
+      }
+    }
     return Object.values(obj)
       .filter((r) => r && typeof r.t === "number")
       .sort((a, b) => a.t - b.t);
@@ -412,7 +421,6 @@
   }
 
   function drawChart() {
-    if (typeof Chart === "undefined") return;
     const meta = METRICS[view.metric];
     const now = Date.now();
     const since = now - view.hours * 3600 * 1000;
@@ -425,6 +433,12 @@
     $("stMin").textContent = vals.length ? f(Math.min(...vals)) : "--";
     $("stAvg").textContent = vals.length ? f(vals.reduce((a, b) => a + b, 0) / vals.length) : "--";
     $("stN").textContent = vals.length.toLocaleString();
+
+    // 圖表元件沒載入成功：統計數字照樣顯示，並說明原因（不要一直顯示「載入中」）
+    if (typeof Chart === "undefined") {
+      $("chartHint").textContent = "圖表元件載入失敗，請重新整理頁面";
+      return;
+    }
 
     const bucketMs = bucketFor(view.hours);
     const plotRows = bucketMs ? bucket(rows, bucketMs) : rows;
@@ -518,7 +532,8 @@
         store.loadedHours = want;
         store.loadedAt = Date.now();
       } catch (err) {
-        $("chartHint").textContent = "讀取歷史資料失敗：" + err.message;
+        $("chartHint").textContent = `讀取歷史資料失敗（${err.message}），點這裡重試`;
+        $("chartHint").dataset.retry = String(hours);
         return;
       } finally {
         loadingHours = 0;
@@ -559,6 +574,11 @@
   });
   slider.addEventListener("change", () => showRange(RANGE_STEPS[Number(slider.value)]));
 
+  // 讀取失敗時，點提示文字就重試
+  $("chartHint").addEventListener("click", () => {
+    const h = Number($("chartHint").dataset.retry);
+    if (h) { delete $("chartHint").dataset.retry; store.loadedAt = 0; showRange(h); }
+  });
   showRange(24);
 
   // ===== AI 環境建議 =====
